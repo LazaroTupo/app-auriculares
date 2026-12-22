@@ -1,0 +1,7 @@
+#!/bin/sh
+# Quoral Framework Projects: rejects a commit that carries secrets or leaves the project with validation errors.
+if ! command -v quoralfw >/dev/null 2>&1; then
+  echo "Quoral Framework Projects: quoralfw is not installed, so this commit was not checked (uv tool install --editable <ops-marco-lab>)" >&2
+  exit 0
+fi
+exec quoralfw hook pre-commit

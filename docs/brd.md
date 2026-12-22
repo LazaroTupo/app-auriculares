@@ -1,0 +1,110 @@
+<!-- status: approved 2026-12-22 · seal 684c71802bd8 -->
+# BRD · app-auriculares
+
+What the business needs and why. With a client, the client approves it too (`quoralfw approve docs/brd.md --by "<name>"`). It is a living document: when a request that changes it is approved, it is updated here and the request remains as the record of the change.
+
+## Problem and current situation
+Necesito configurar mis auriculares Logitech G522 LIGHTSPEED en Linux Mint 22.3 (Cinnamon), y Logitech no publica G HUB para Linux. Hoy la única vía es headsetcontrol en la terminal:
+
+- Hay que recordar una opción y un rango para cada ajuste (`-s`, `-e`, `-p`, `-i`, `-l`, `-v`…) y escribir la curva del ecualizador como diez números separados por comas.
+- No hay perfiles: para volver a una combinación de ajustes hay que reescribir cada orden.
+- Los auriculares no dejan leer sus ajustes (`readable_capabilities` vacío), salvo la batería, así que no hay forma de saber qué tienen aplicado ahora mismo.
+- Al apagarlos o reiniciar el PC, los ajustes pueden volver a los de fábrica, y hay que lanzar otra vez cada orden a mano. Qué se pierde exactamente y en qué casos está por comprobar (ver supuestos).
+- La batería solo se ve si se consulta a propósito (`headsetcontrol -b`), y a menudo me entero de que está baja cuando los auriculares ya se apagan.
+
+Lo que necesito de verdad no es "un G HUB para Linux", sino ajustar desde el escritorio lo que estos auriculares sí permiten controlar en Linux, y que esos ajustes no se pierdan.
+
+## Stakeholders
+
+| Role | Who | What they care about |
+|---|---|---|
+| Usuario y autor | Yo | Ajustar mis G522 sin terminal, cambiar de perfil rápido, que los ajustes vuelvan solos al reconectar y ver la batería de un vistazo |
+| Usuarios futuros | Otras personas con G522 en Linux, si lo publico | Instalarlo con un paquete y que funcione sin configurar nada ni usar sudo |
+| Dependencia externa | Proyecto headsetcontrol (PPA) | Que se use a través de su interfaz pública (la línea de órdenes y `-o json`), sin copiar su código |
+
+## Objectives
+1. Cambiar de perfil en 2 clics como máximo, desde el icono de la bandeja.
+2. Tras encender los auriculares, sus ajustes vuelven en 5 s o menos, sin tocar nada.
+3. Ver la batería en 0 clics: el porcentaje está siempre en el icono de la bandeja.
+4. Recibir un aviso cuando la batería baja del 20 % y otro cuando baja del 10 %.
+5. Controlar desde la interfaz las 8 funciones de la versión 1.0 (ver alcance), sin abrir la terminal ni una vez.
+
+## Scope: what it WILL do
+De más a menos importante, en la versión 1.0:
+
+1. **Batería:** porcentaje y estado de carga siempre visibles en el icono de la bandeja, con avisos del escritorio al bajar del 20 % y del 10 %, una vez por umbral. Se consulta cada 60 s.
+2. **Perfiles:** tantos como quiera, con nombre, y cada uno guarda todos los ajustes. Se cambian a mano desde la bandeja o la ventana, y se pueden exportar e importar a un archivo.
+3. **Reaplicación automática:** cuando los auriculares vuelven a estar disponibles (al encenderlos, al volver al alcance del receptor, al arrancar el PC o al salir de suspensión), se aplica de nuevo el último perfil activo, incluidos los cambios hechos con los auriculares apagados.
+4. **Ecualizador:** los 5 presets de los auriculares y la curva de 10 bandas de −6 a +6 dB, en pasos de 0,5 dB, con curvas propias guardadas con nombre.
+5. **Sidetone** (cuánto te oyes por el micrófono), de 0 a 128.
+6. **Apagado automático** tras 0 a 90 minutos de inactividad (0 = nunca).
+7. **Luces** encendidas o apagadas.
+8. **Avisos de voz** activados o desactivados.
+9. **Brillo del LED de silencio del micrófono**, de 0 a 3.
+10. **Siempre a mano:** arranca al iniciar sesión, con icono en la bandeja y menú rápido de perfiles, y una ventana completa para el resto.
+11. **Comprobación del motor:** al arrancar verifica que headsetcontrol está instalado y que su `api_version` es la esperada, y si no, avisa con qué hacer.
+
+Las funciones de los puntos 1 y 4 a 9 son las 8 de la 1.0: batería, presets, ecualizador de 10 bandas, sidetone, apagado automático, luces, avisos de voz y LED del micrófono.
+
+La interfaz estará en español y preparada para traducirse. Si un ajuste se cambia con los auriculares apagados o fuera de alcance, se guarda y se aplica al reconectar.
+
+## Out of scope: what it will NOT do
+- **Color RGB de las luces:** los G522 no lo exponen en headsetcontrol; solo se encienden o apagan.
+- **Blue VO!CE** ni ningún otro procesado del micrófono: no está soportado.
+- **Volumen** de los auriculares y del micrófono: el dispositivo no lo admite en headsetcontrol; el volumen se maneja desde el sistema.
+- **Ecualizador paramétrico** en la 1.0: queda como candidato para la 1.1.
+- **Otros modelos de auriculares** en la 1.0: solo los G522, aunque el diseño quedará preparado para crecer.
+- **Cambio automático de perfil** según la aplicación que se abra.
+- **Historial o gráficas** de batería.
+- **Conexión por cable USB-C o por Bluetooth:** solo a través del receptor LIGHTSPEED.
+- **Otras distribuciones, escritorios distintos de Cinnamon, Wayland, Windows o macOS.**
+- **Flatpak o Snap:** complican llamar al headsetcontrol del sistema.
+- **Modificar, copiar o empaquetar headsetcontrol:** se usa el del PPA tal cual, sin fork.
+- **Actualizar el firmware** de los auriculares.
+
+## Business requirements
+
+| ID | Business requirement |
+|---|---|
+| BR-01 | Conocer en todo momento la batería de los auriculares y enterarse antes de que se agote |
+| BR-02 | Ajustar desde el escritorio, sin terminal, todo lo que los G522 permiten controlar en Linux: ecualizador, sidetone, apagado automático, luces, avisos de voz y LED del micrófono |
+| BR-03 | Guardar combinaciones de ajustes con nombre (perfiles) y cambiar entre ellas rápidamente |
+| BR-04 | Recuperar los ajustes elegidos cada vez que los auriculares se reconectan, sin intervenir |
+| BR-05 | Saber qué ajustes tienen aplicados los auriculares (los últimos enviados), aunque el dispositivo no permita leerlos |
+| BR-06 | Llevar los perfiles a otro equipo o guardar una copia de ellos |
+| BR-07 | Recibir las mejoras de headsetcontrol con las actualizaciones del sistema y enterarse si una actualización deja de ser compatible |
+
+## Assumptions
+Las confirmo yo, probando con los auriculares, en la fase de viabilidad:
+
+- Al apagar los G522, al desconectar el receptor o al reiniciar el PC se pierde al menos parte de los ajustes. Hay que averiguar cuáles y en qué casos.
+- Se puede detectar que los auriculares vuelven a estar disponibles en 5 s o menos, sin consultas tan frecuentes que gasten batería o CPU de forma apreciable.
+- headsetcontrol informa en los G522 de si la batería se está cargando, además del porcentaje.
+- Enviar un ajuste con headsetcontrol no altera los demás.
+- El sidetone quizá sí se pueda leer: el JSON anuncia `CAP_SIDETONE_STATUS` y un bloque `sidetone`. Si se confirma, se mostrará el valor real.
+- La salida `-o json` mantiene su formato mientras `api_version` siga en 1.x.
+- Las reglas udev que instala el PPA (`70-headsets.rules`) permiten usar headsetcontrol sin sudo en cualquier Mint 22.3. En este equipo ya funciona así.
+
+## Constraints
+- **Plataforma:** Linux Mint 22.3 con Cinnamon 6.6 sobre X11, y los auriculares conectados por el receptor LIGHTSPEED.
+- **Motor:** headsetcontrol 4.4.0 instalado desde el PPA, llamado como proceso aparte y leyendo su salida `-o json` (api_version 1.10). No es un fork ni lleva su código, para que la licencia sea propia y headsetcontrol se siga actualizando con apt.
+- **Dispositivo:** no permite leer sus ajustes salvo la batería, así que la aplicación es la fuente de la verdad de lo aplicado.
+- **Licencia:** MIT. El repositorio será público.
+- **Permisos:** se usa sin privilegios de administrador.
+- **Instalación:** paquete `.deb`.
+- **Datos:** solo los ajustes y perfiles del usuario, guardados en su equipo. Sin datos personales y sin red.
+- **Plazo y dedicación:** sin fecha objetivo, unas 5 horas a la semana.
+
+## Risks
+- **Una actualización de headsetcontrol cambia el JSON o las opciones.** La aplicación comprueba `api_version` al arrancar y avisa, y todas las llamadas pasan por un único punto para adaptarlas rápido. Mientras tanto se puede fijar la versión con `apt-mark hold`.
+- **No se puede detectar bien la reconexión.** Se prueba en la viabilidad antes de comprometer el objetivo de 5 s; el plan B es consultar periódicamente.
+- **Las consultas periódicas interfieren con el audio o gastan batería.** Se mide en la viabilidad y se ajusta el intervalo.
+- **Lo guardado y lo real se desincronizan** (alguien usa headsetcontrol en la terminal, o un botón de los auriculares cambia algo). Al reconectar se impone el perfil activo, y se puede volver a aplicar a mano en cualquier momento.
+- **Los cambios en ráfaga saturan el dispositivo** (por ejemplo, al arrastrar un control del ecualizador). Se limita la frecuencia de envío.
+- **Con 5 horas a la semana el proyecto se alarga y se abandona.** La 1.0 es pequeña y está priorizada, y el ecualizador paramétrico pasa a la 1.1.
+
+## Success criteria
+1. Durante 2 semanas no uso la terminal para ajustar los auriculares.
+2. Tras apagar y encender los auriculares, los ajustes del perfil activo vuelven solos en 5 s o menos.
+3. Veo la batería sin abrir ninguna ventana, y recibo el aviso al bajar del 20 % y del 10 %.
+4. Las 8 funciones de la 1.0 (batería, presets, ecualizador de 10 bandas, sidetone, apagado automático, luces, avisos de voz y LED del micrófono) funcionan desde la interfaz.

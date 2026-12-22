@@ -1,0 +1,16 @@
+# Project card. The lab index reads it.
+# Required: name, title, summary, family, mode, layers, stack, status, start.
+name: app-auriculares            # family-name, same as the folder
+title: "G522 Control"            # name for people, e.g. "Book lending"
+summary: "Interfaz gráfica para controlar los Logitech G522 LIGHTSPEED en Linux Mint a través de headsetcontrol, con perfiles que se vuelven a aplicar al reconectar."
+family: app        # app | svc | cli | lib | ops | data
+mode: own            # own | client
+client: ""      # client name; empty in your own projects
+layers: [desktop, worker]        # frontend | backend | mobile | desktop | cli | worker | data | infra
+stack: [rust, gtk]               # only canonical names from quoralfw's stack.yaml
+status: active            # active | paused | finished | archived
+origin: new            # new | adopted: how the project entered the framework
+version: 0.1.0            # SemVer; 1.0.0 is the first released version
+start: 2026-12-22
+repo: "https://github.com/LazaroTupo/app-auriculares"   # repository URL
+demo: ""                  # demo URL, if there is one

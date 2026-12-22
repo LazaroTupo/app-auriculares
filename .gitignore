@@ -1,0 +1,8 @@
+# Quoral Framework Projects: local, generated and tool files (`gitignore` in its catalog)
+.framework/
+panel.html
+.env
+.superpowers/
+.claude/worktrees/
+.hallmark/
+.taste-skill/

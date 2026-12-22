@@ -1,0 +1,184 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Defs_reconectar-y-reaplicar" targetNamespace="https://app-auriculares/procesos" exporter="bpmn_gen.py" exporterVersion="1">
+  <bpmn:collaboration id="Colaboracion">
+    <bpmn:participant id="Participante" name="Reconectar y volver a aplicar los ajustes" processRef="Proceso" />
+  </bpmn:collaboration>
+  <bpmn:process id="Proceso" isExecutable="false">
+    <bpmn:laneSet id="Carriles">
+      <bpmn:lane id="Carril_yo" name="Yo">
+        <bpmn:flowNodeRef>Inicio</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Usar</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Fin</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Carril_app" name="G522 Control">
+        <bpmn:flowNodeRef>Detectar</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Aplicar</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Confirmados</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Reintentar</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Fallan</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Avisar</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Icono</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="Inicio" name="Enciendo los auriculares o el PC">
+      <bpmn:outgoing>F01</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:task id="Detectar" name="Detecta que los auriculares están disponibles">
+      <bpmn:incoming>F01</bpmn:incoming>
+      <bpmn:outgoing>F02</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:task id="Aplicar" name="Aplica el perfil activo y lo pendiente">
+      <bpmn:incoming>F02</bpmn:incoming>
+      <bpmn:outgoing>F03</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:exclusiveGateway id="Confirmados" name="¿Todos confirmados?">
+      <bpmn:incoming>F03</bpmn:incoming>
+      <bpmn:outgoing>F04</bpmn:outgoing>
+      <bpmn:outgoing>F05</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:task id="Reintentar" name="Reintenta una vez los que fallaron">
+      <bpmn:incoming>F05</bpmn:incoming>
+      <bpmn:outgoing>F06</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:exclusiveGateway id="Fallan" name="¿Siguen fallando?">
+      <bpmn:incoming>F06</bpmn:incoming>
+      <bpmn:outgoing>F07</bpmn:outgoing>
+      <bpmn:outgoing>F08</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:task id="Avisar" name="Avisa de qué ajuste falló y lo deja pendiente">
+      <bpmn:incoming>F07</bpmn:incoming>
+      <bpmn:outgoing>F09</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:task id="Icono" name="Actualiza el icono: conectado y batería">
+      <bpmn:incoming>F04</bpmn:incoming>
+      <bpmn:incoming>F08</bpmn:incoming>
+      <bpmn:incoming>F09</bpmn:incoming>
+      <bpmn:outgoing>F10</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:task id="Usar" name="Usa los auriculares con sus ajustes">
+      <bpmn:incoming>F10</bpmn:incoming>
+      <bpmn:outgoing>F11</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:endEvent id="Fin" name="Listo, sin tocar nada">
+      <bpmn:incoming>F11</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="F01" sourceRef="Inicio" targetRef="Detectar" />
+    <bpmn:sequenceFlow id="F02" sourceRef="Detectar" targetRef="Aplicar" />
+    <bpmn:sequenceFlow id="F03" sourceRef="Aplicar" targetRef="Confirmados" />
+    <bpmn:sequenceFlow id="F04" name="sí" sourceRef="Confirmados" targetRef="Icono" />
+    <bpmn:sequenceFlow id="F05" name="no" sourceRef="Confirmados" targetRef="Reintentar" />
+    <bpmn:sequenceFlow id="F06" sourceRef="Reintentar" targetRef="Fallan" />
+    <bpmn:sequenceFlow id="F07" name="sí" sourceRef="Fallan" targetRef="Avisar" />
+    <bpmn:sequenceFlow id="F08" name="no" sourceRef="Fallan" targetRef="Icono" />
+    <bpmn:sequenceFlow id="F09" sourceRef="Avisar" targetRef="Icono" />
+    <bpmn:sequenceFlow id="F10" sourceRef="Icono" targetRef="Usar" />
+    <bpmn:sequenceFlow id="F11" sourceRef="Usar" targetRef="Fin" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="Diagrama">
+    <bpmndi:BPMNPlane id="Plano" bpmnElement="Colaboracion">
+      <bpmndi:BPMNShape id="Participante_di" bpmnElement="Participante" isHorizontal="true">
+        <dc:Bounds x="20" y="20" width="1480" height="390" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Carril_yo_di" bpmnElement="Carril_yo" isHorizontal="true">
+        <dc:Bounds x="50" y="20" width="1450" height="130" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Carril_app_di" bpmnElement="Carril_app" isHorizontal="true">
+        <dc:Bounds x="50" y="150" width="1450" height="260" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Inicio_di" bpmnElement="Inicio">
+        <dc:Bounds x="142" y="67" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="100" y="109" width="120" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Detectar_di" bpmnElement="Detectar">
+        <dc:Bounds x="245" y="180" width="110" height="70" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Aplicar_di" bpmnElement="Aplicar">
+        <dc:Bounds x="385" y="180" width="110" height="70" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Confirmados_di" bpmnElement="Confirmados" isMarkerVisible="true">
+        <dc:Bounds x="555" y="190" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="520" y="170" width="120" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Reintentar_di" bpmnElement="Reintentar">
+        <dc:Bounds x="665" y="310" width="110" height="70" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Fallan_di" bpmnElement="Fallan" isMarkerVisible="true">
+        <dc:Bounds x="835" y="320" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="800" y="376" width="120" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Avisar_di" bpmnElement="Avisar">
+        <dc:Bounds x="945" y="310" width="110" height="70" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Icono_di" bpmnElement="Icono">
+        <dc:Bounds x="1085" y="180" width="110" height="70" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Usar_di" bpmnElement="Usar">
+        <dc:Bounds x="1225" y="50" width="110" height="70" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Fin_di" bpmnElement="Fin">
+        <dc:Bounds x="1402" y="67" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1360" y="109" width="120" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="F01_di" bpmnElement="F01">
+        <di:waypoint x="178" y="85" />
+        <di:waypoint x="225" y="85" />
+        <di:waypoint x="225" y="215" />
+        <di:waypoint x="245" y="215" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F02_di" bpmnElement="F02">
+        <di:waypoint x="355" y="215" />
+        <di:waypoint x="385" y="215" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F03_di" bpmnElement="F03">
+        <di:waypoint x="495" y="215" />
+        <di:waypoint x="555" y="215" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F04_di" bpmnElement="F04">
+        <di:waypoint x="605" y="215" />
+        <di:waypoint x="1085" y="215" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F05_di" bpmnElement="F05">
+        <di:waypoint x="580" y="240" />
+        <di:waypoint x="580" y="345" />
+        <di:waypoint x="665" y="345" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F06_di" bpmnElement="F06">
+        <di:waypoint x="775" y="345" />
+        <di:waypoint x="835" y="345" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F07_di" bpmnElement="F07">
+        <di:waypoint x="885" y="345" />
+        <di:waypoint x="945" y="345" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F08_di" bpmnElement="F08">
+        <di:waypoint x="860" y="320" />
+        <di:waypoint x="860" y="215" />
+        <di:waypoint x="1085" y="215" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F09_di" bpmnElement="F09">
+        <di:waypoint x="1055" y="345" />
+        <di:waypoint x="1065" y="345" />
+        <di:waypoint x="1065" y="215" />
+        <di:waypoint x="1085" y="215" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F10_di" bpmnElement="F10">
+        <di:waypoint x="1195" y="215" />
+        <di:waypoint x="1205" y="215" />
+        <di:waypoint x="1205" y="85" />
+        <di:waypoint x="1225" y="85" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F11_di" bpmnElement="F11">
+        <di:waypoint x="1335" y="85" />
+        <di:waypoint x="1402" y="85" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

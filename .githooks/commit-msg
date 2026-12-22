@@ -1,0 +1,4 @@
+#!/bin/sh
+# Quoral Framework Projects: rejects a commit that carries an approval written by hand, and closing a user story whose feature is not Ready.
+command -v quoralfw >/dev/null 2>&1 || exit 0
+exec quoralfw hook commit-msg "$1"

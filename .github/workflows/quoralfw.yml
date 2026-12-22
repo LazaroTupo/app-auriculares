@@ -1,0 +1,15 @@
+# Quoral Framework Projects: validates the project on GitHub on every push and pull request, as the git hooks do on
+# this computer. Written by `quoralfw install-hooks`: changes here are overwritten.
+name: quoralfw check
+on: [push, pull_request]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the whole history: a user story is built when a commit says "Closes: US-NN"
+      - uses: LazaroTupo/ops-marco-lab@main
+        with:
+          command: check .
