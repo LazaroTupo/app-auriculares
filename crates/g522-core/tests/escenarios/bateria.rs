@@ -103,6 +103,63 @@ fn sin_porcentaje(m: &mut Mundo) {
     assert!(m.vista().level.is_none());
 }
 
+// US-07 · Avisos de batería baja
+
+/// Una lectura con este nivel, un poco después de la anterior.
+fn leer(m: &mut Mundo, nivel: u8) {
+    m.avanzar(2);
+    informar(m, nivel);
+    m.consultar_bateria();
+}
+
+#[given(regex = r"^la batería estaba al (\d+) %$")]
+fn la_bateria_estaba(m: &mut Mundo, nivel: u8) {
+    leer(m, nivel);
+    m.avisos.clear();
+}
+
+#[given("ya se avisó de que la batería bajó del 20 %")]
+fn ya_se_aviso_del_20(m: &mut Mundo) {
+    leer(m, 21);
+    leer(m, 19);
+    assert!(m.avisos.iter().any(|a| a.umbral == 20), "{:?}", m.avisos);
+    m.avisos.clear();
+}
+
+#[when(regex = r"^la consulta informa (\d+) %$")]
+fn la_consulta_informa(m: &mut Mundo, nivel: u8) {
+    leer(m, nivel);
+}
+
+#[when(regex = r"^la batería sube al (\d+) % y después vuelve a bajar al (\d+) %$")]
+fn sube_y_baja(m: &mut Mundo, sube: u8, baja: u8) {
+    leer(m, sube);
+    leer(m, baja);
+}
+
+fn aviso_del(m: &Mundo, umbral: u8) {
+    assert!(
+        m.avisos.iter().any(|a| a.umbral == umbral),
+        "no hubo aviso del {umbral} %: {:?}",
+        m.avisos
+    );
+}
+
+#[then(regex = r"^aparece una notificación de batería por debajo del (\d+) %$")]
+fn aparece_notificacion(m: &mut Mundo, umbral: u8) {
+    aviso_del(m, umbral);
+}
+
+#[then(regex = r"^aparece de nuevo el aviso del (\d+) %$")]
+fn aparece_de_nuevo(m: &mut Mundo, umbral: u8) {
+    aviso_del(m, umbral);
+}
+
+#[then("no aparece otra notificación")]
+fn no_aparece_otra(m: &mut Mundo) {
+    assert!(m.avisos.is_empty(), "{:?}", m.avisos);
+}
+
 #[then("el icono deja de mostrar la señal de carga")]
 fn deja_de_cargar(m: &mut Mundo) {
     let vista = m.vista();

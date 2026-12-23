@@ -3,7 +3,7 @@
 
 use std::time::{Duration, Instant};
 
-use crate::battery::{BatteryMonitor, TrayView};
+use crate::battery::{Aviso, Avisos, BatteryMonitor, TrayView};
 use crate::connection::Connection;
 use crate::engine::Engine;
 
@@ -36,14 +36,26 @@ impl Clock for SystemClock {
 pub struct Paso {
     /// La nueva vista del icono, si cambió.
     pub vista: Option<TrayView>,
+    /// El aviso de batería baja, si toca (FR-12).
+    pub aviso: Option<Aviso>,
     /// Cuánto esperar hasta la siguiente consulta.
     pub espera: Duration,
+}
+
+/// Lo que el monitor manda al resto de la aplicación.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Evento {
+    /// El icono tiene que mostrar esto.
+    Vista(TrayView),
+    /// Hay que avisar de batería baja.
+    Aviso(Aviso),
 }
 
 #[derive(Debug)]
 pub struct Monitor<E> {
     engine: E,
     bateria: BatteryMonitor,
+    avisos: Avisos,
 }
 
 impl<E: Engine> Monitor<E> {
@@ -51,6 +63,7 @@ impl<E: Engine> Monitor<E> {
         Self {
             engine,
             bateria: BatteryMonitor::default(),
+            avisos: Avisos::default(),
         }
     }
 
@@ -63,6 +76,7 @@ impl<E: Engine> Monitor<E> {
         };
         Paso {
             vista: self.bateria.update(conexion, ahora),
+            aviso: self.avisos.revisar(conexion),
             espera,
         }
     }
@@ -71,17 +85,21 @@ impl<E: Engine> Monitor<E> {
         self.bateria.view()
     }
 
-    /// Consulta mientras `seguir` devuelva `true`, y llama a `al_cambiar` con cada vista nueva.
+    /// Consulta mientras `seguir` devuelva `true`, y llama a `al_suceder` con cada vista nueva del
+    /// icono y cada aviso.
     pub fn run(
         mut self,
         reloj: &impl Clock,
-        mut al_cambiar: impl FnMut(TrayView),
+        mut al_suceder: impl FnMut(Evento),
         seguir: impl Fn() -> bool,
     ) {
         while seguir() {
             let paso = self.step(reloj.now());
             if let Some(vista) = paso.vista {
-                al_cambiar(vista);
+                al_suceder(Evento::Vista(vista));
+            }
+            if let Some(aviso) = paso.aviso {
+                al_suceder(Evento::Aviso(aviso));
             }
             reloj.sleep(paso.espera);
         }
@@ -138,24 +156,59 @@ mod tests {
         }
     }
 
-    #[test]
-    fn run_avisa_de_cada_vista_nueva_y_espera_lo_que_toca() {
-        let falso = FakeRunner::json(&muestra("g522-success-battery_available"));
+    /// Lo que manda `run` en una sola vuelta, con headsetcontrol respondiendo `json`.
+    fn una_vuelta(json: &str) -> (Vec<Evento>, Vec<Duration>) {
         let reloj = RelojFalso {
             inicio: Instant::now(),
             esperas: RefCell::default(),
         };
-        let vistas = RefCell::new(Vec::new());
+        let eventos = RefCell::new(Vec::new());
         let vueltas = Cell::new(0);
-        monitor(falso).run(
+        monitor(FakeRunner::json(json)).run(
             &reloj,
-            |v| vistas.borrow_mut().push(v),
+            |e| eventos.borrow_mut().push(e),
             || {
                 vueltas.set(vueltas.get() + 1);
                 vueltas.get() <= 1
             },
         );
-        assert_eq!(vistas.borrow().len(), 1);
-        assert_eq!(*reloj.esperas.borrow(), [ESPERA_CONECTADOS]);
+        (eventos.into_inner(), reloj.esperas.into_inner())
+    }
+
+    fn con_bateria_al(nivel: u8) -> String {
+        format!(
+            r#"{{"name":"HeadsetControl","version":"4.4.0","api_version":"1.10","device_count":1,"devices":[{{"status":"success","battery":{{"status":"BATTERY_AVAILABLE","level":{nivel}}}}}]}}"#
+        )
+    }
+
+    #[test]
+    fn run_avisa_de_cada_vista_nueva_y_espera_lo_que_toca() {
+        let (eventos, esperas) = una_vuelta(&con_bateria_al(47));
+        assert!(matches!(eventos[..], [Evento::Vista(_)]), "{eventos:?}");
+        assert_eq!(esperas, [ESPERA_CONECTADOS]);
+    }
+
+    #[test]
+    fn con_la_bateria_baja_el_paso_trae_el_aviso() {
+        let mut m = monitor(FakeRunner::json(&con_bateria_al(15)));
+        assert_eq!(
+            m.step(Instant::now()).aviso,
+            Some(Aviso {
+                umbral: 20,
+                nivel: 15
+            })
+        );
+    }
+
+    #[test]
+    fn run_avisa_tambien_de_la_bateria_baja() {
+        let (eventos, _) = una_vuelta(&con_bateria_al(15));
+        assert!(
+            eventos.contains(&Evento::Aviso(Aviso {
+                umbral: 20,
+                nivel: 15
+            })),
+            "{eventos:?}"
+        );
     }
 }

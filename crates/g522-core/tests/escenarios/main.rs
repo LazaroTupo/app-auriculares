@@ -12,7 +12,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use cucumber::World as _;
-use g522_core::battery::TrayView;
+use g522_core::battery::{Aviso, TrayView};
 use g522_core::compat::Compatibility;
 use g522_core::connection::Connection;
 use g522_core::engine::{Device, HeadsetControlEngine, Outcome};
@@ -21,7 +21,7 @@ use g522_core::monitor::Monitor;
 use falso::FakeRunner;
 
 /// Historias construidas: sus escenarios tienen que pasar. US-04 se comprueba a mano.
-const CONSTRUIDAS: &[&str] = &["US-01", "US-02", "US-03", "US-05", "US-06"];
+const CONSTRUIDAS: &[&str] = &["US-01", "US-02", "US-03", "US-05", "US-06", "US-07"];
 
 #[derive(Debug, Default, cucumber::World)]
 pub struct Mundo {
@@ -32,6 +32,8 @@ pub struct Mundo {
     pub monitor: Option<Monitor<HeadsetControlEngine<FakeRunner>>>,
     /// Cada vista nueva que el monitor mandó al icono.
     pub cambios: Vec<TrayView>,
+    /// Cada aviso de batería baja que mandó el monitor.
+    pub avisos: Vec<Aviso>,
     /// Reloj simulado: un instante de partida y lo que ha avanzado desde entonces.
     inicio: Option<Instant>,
     transcurrido: Duration,
@@ -55,6 +57,7 @@ impl Mundo {
             .get_or_insert_with(|| Monitor::new(motor))
             .step(ahora);
         self.cambios.extend(paso.vista);
+        self.avisos.extend(paso.aviso);
     }
 
     pub fn vista(&self) -> TrayView {

@@ -3,6 +3,7 @@
 //! Hilos (`docs/architecture.md`): GTK en el principal, la bandeja (ksni) en el suyo, y el resto
 //! habla con GTK por canales.
 
+mod avisos;
 mod icon;
 mod tray;
 mod window;
@@ -11,7 +12,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use g522_core::engine::{Device, HeadsetControlEngine, ProcessRunner};
-use g522_core::monitor::{Monitor, SystemClock};
+use g522_core::monitor::{Evento, Monitor, SystemClock};
 use gtk::glib;
 use gtk::prelude::*;
 use ksni::blocking::{Handle, TrayMethods};
@@ -21,8 +22,9 @@ use tray::{Bandeja, Orden};
 const APP_ID: &str = "io.github.LazaroTupo.G522Control";
 
 /// El coordinador vive en su propio hilo y es el único que llama a headsetcontrol, así que las
-/// llamadas nunca se solapan. Actualiza el icono directamente: la bandeja tiene su propio hilo y
-/// el bucle de GTK nunca espera a headsetcontrol (NFR-04). Termina con el proceso.
+/// llamadas nunca se solapan. Actualiza el icono y muestra los avisos directamente: la bandeja
+/// tiene su propio hilo y el bucle de GTK nunca espera a headsetcontrol (NFR-04). Termina con el
+/// proceso.
 fn arrancar_coordinador(bandeja: Handle<Bandeja>) {
     let motor = HeadsetControlEngine::new(ProcessRunner::headsetcontrol(), Device::from_env());
     let lanzado = std::thread::Builder::new()
@@ -30,8 +32,11 @@ fn arrancar_coordinador(bandeja: Handle<Bandeja>) {
         .spawn(move || {
             Monitor::new(motor).run(
                 &SystemClock,
-                |vista| {
-                    bandeja.update(|b| b.vista = Some(vista));
+                |evento| match evento {
+                    Evento::Vista(vista) => {
+                        bandeja.update(|b| b.vista = Some(vista));
+                    }
+                    Evento::Aviso(aviso) => avisos::mostrar(&aviso),
                 },
                 || !bandeja.is_closed(),
             );
