@@ -3,6 +3,7 @@
 use cucumber::{given, then, when};
 use g522_core::compat::Compatibility;
 use g522_core::engine::RunError;
+use g522_core::settings::Setting;
 
 use crate::Mundo;
 use crate::falso::muestra;
@@ -70,4 +71,108 @@ fn aviso_ppa(m: &mut Mundo) {
 fn aviso_incompatible(m: &mut Mundo) {
     let aviso = m.compat().notice().expect("hay aviso");
     assert!(aviso.contains("incompatible"), "{aviso}");
+}
+
+// US-02 · Aplicar ajustes con confirmación
+
+/// Respuesta de headsetcontrol al aplicar, con el estado de cada capacidad en `actions`.
+fn respuesta(acciones: &[(&str, &str)]) -> String {
+    let acciones: Vec<String> = acciones
+        .iter()
+        .map(|(cap, estado)| {
+            format!(
+                r#"{{"capability":"{cap}","device":"Logitech G522 LIGHTSPEED","status":"{estado}"}}"#
+            )
+        })
+        .collect();
+    format!(
+        r#"{{"name":"HeadsetControl","version":"4.4.0","api_version":"1.10","actions":[{}],"device_count":1,"devices":[{{"status":"success"}}]}}"#,
+        acciones.join(",")
+    )
+}
+
+fn enviar(m: &mut Mundo, ajustes: &[Setting]) {
+    m.resultado = Some(m.motor().apply(ajustes).expect("headsetcontrol responde"));
+}
+
+fn resultado_de(m: &Mundo, capacidad: &str) -> bool {
+    m.resultado()
+        .iter()
+        .find(|o| o.setting.capability() == capacidad)
+        .expect("se envió ese ajuste")
+        .applied
+}
+
+#[given("los G522 están conectados")]
+fn conectados(_m: &mut Mundo) {
+    // El headsetcontrol falso responde como lo hace con los G522 conectados.
+}
+
+#[given("además de los G522 hay otro auricular compatible conectado")]
+fn otro_auricular(_m: &mut Mundo) {
+    // headsetcontrol solo actúa sobre el dispositivo de -d; sin -d, con dos dispositivos,
+    // rechaza todas las órdenes (comprobado el 2026-12-22).
+}
+
+#[when("la aplicación envía el sidetone y las luces a la vez")]
+fn envia_sidetone_y_luces(m: &mut Mundo) {
+    m.falso.responder_json(
+        &respuesta(&[("CAP_SIDETONE", "success"), ("CAP_LIGHTS", "success")]),
+        true,
+    );
+    enviar(m, &[Setting::Sidetone(5), Setting::Lights(true)]);
+}
+
+#[when("headsetcontrol devuelve failure para las luces y success para el sidetone")]
+fn fallan_las_luces(m: &mut Mundo) {
+    m.falso.responder_json(
+        &respuesta(&[("CAP_SIDETONE", "success"), ("CAP_LIGHTS", "failure")]),
+        true,
+    );
+    enviar(m, &[Setting::Sidetone(5), Setting::Lights(true)]);
+}
+
+#[when("la aplicación envía un ajuste")]
+fn envia_un_ajuste(m: &mut Mundo) {
+    m.falso
+        .responder_json(&respuesta(&[("CAP_LIGHTS", "success")]), true);
+    enviar(m, &[Setting::Lights(false)]);
+}
+
+#[then("headsetcontrol recibe una sola llamada con -d 046d:0b18")]
+fn una_sola_llamada(m: &mut Mundo) {
+    let llamadas = m.falso.llamadas();
+    assert_eq!(llamadas.len(), 1, "{llamadas:?}");
+    assert!(llamadas[0].windows(2).any(|w| w == ["-d", "046d:0b18"]));
+}
+
+#[then("solo lo reciben los G522")]
+fn solo_los_g522(m: &mut Mundo) {
+    let llamadas = m.falso.llamadas();
+    assert_eq!(llamadas.len(), 1, "{llamadas:?}");
+    let destinos: Vec<_> = llamadas[0]
+        .windows(2)
+        .filter(|w| w[0] == "-d")
+        .map(|w| w[1].as_str())
+        .collect();
+    assert_eq!(destinos, ["046d:0b18"]);
+}
+
+#[then("cada ajuste queda aplicado según su resultado en actions")]
+fn todos_aplicados(m: &mut Mundo) {
+    assert!(
+        m.resultado().iter().all(|o| o.applied),
+        "{:?}",
+        m.resultado()
+    );
+}
+
+#[then("el sidetone queda aplicado")]
+fn sidetone_aplicado(m: &mut Mundo) {
+    assert!(resultado_de(m, "CAP_SIDETONE"));
+}
+
+#[then("las luces no se dan por aplicadas")]
+fn luces_no_aplicadas(m: &mut Mundo) {
+    assert!(!resultado_de(m, "CAP_LIGHTS"));
 }

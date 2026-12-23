@@ -4,6 +4,7 @@
 
 use g522_core::compat::Compatibility;
 use g522_core::engine::{Device, HeadsetControlEngine, ProcessRunner};
+use g522_core::settings::Setting;
 
 fn simulador(n: u8) -> HeadsetControlEngine<ProcessRunner> {
     HeadsetControlEngine::new(ProcessRunner::headsetcontrol(), Device::Simulator(n))
@@ -14,6 +15,15 @@ fn simulador(n: u8) -> HeadsetControlEngine<ProcessRunner> {
 fn contrato_el_headsetcontrol_instalado_es_compatible() {
     let c = Compatibility::check(&simulador(0));
     assert!(c.controls_enabled(), "{c:?}");
+}
+
+#[test]
+#[ignore = "necesita headsetcontrol instalado"]
+fn contrato_el_simulador_confirma_los_ajustes_enviados() {
+    let r = simulador(0)
+        .apply(&[Setting::Sidetone(4), Setting::Lights(true)])
+        .expect("headsetcontrol responde");
+    assert!(r.iter().all(|o| o.applied), "{r:?}");
 }
 
 #[test]

@@ -7,6 +7,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::report::Report;
+use crate::settings::Setting;
 
 /// La salida de una ejecución de headsetcontrol.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -154,6 +155,49 @@ impl<R: Runner> HeadsetControlEngine<R> {
         // Sin receptor, headsetcontrol termina con error pero su salida JSON sigue siendo válida.
         Report::parse(&salida.stdout).map_err(|e| EngineError::BadOutput(e.to_string()))
     }
+
+    /// Envía todos los ajustes en una sola llamada (FR-03, FR-04) y devuelve, para cada uno, si
+    /// headsetcontrol confirmó que se aplicó (RULE-01).
+    pub fn apply(&self, settings: &[Setting]) -> Result<Vec<Outcome>, EngineError> {
+        let mut args = self.device.selector();
+        for ajuste in settings {
+            args.extend(ajuste.args());
+        }
+        // Escribir lleva algo más que leer: 1 s de espera HID en lugar de 500 ms.
+        args.extend(["-o", "json", "--timeout", "1000"].map(String::from));
+        let salida = self.runner.run(&args)?;
+        let informe =
+            Report::parse(&salida.stdout).map_err(|e| EngineError::BadOutput(e.to_string()))?;
+        Ok(settings
+            .iter()
+            .map(|ajuste| {
+                let accion = informe
+                    .actions
+                    .iter()
+                    .find(|a| a.capability == ajuste.capability());
+                let applied = accion.is_some_and(|a| a.status == "success");
+                let error = match accion {
+                    _ if applied => None,
+                    Some(a) => Some(a.error_message.clone().unwrap_or_else(|| a.status.clone())),
+                    None => Some("headsetcontrol no informó de este ajuste".into()),
+                };
+                Outcome {
+                    setting: *ajuste,
+                    applied,
+                    error,
+                }
+            })
+            .collect())
+    }
+}
+
+/// Lo que pasó con un ajuste enviado.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Outcome {
+    pub setting: Setting,
+    /// Solo es `true` si headsetcontrol devolvió `status: success` para su capacidad.
+    pub applied: bool,
+    pub error: Option<String>,
 }
 
 #[cfg(test)]
@@ -246,6 +290,95 @@ pub(crate) mod tests {
     fn una_salida_que_no_es_json_es_un_error_de_salida() {
         let motor = HeadsetControlEngine::new(FakeRunner::json("Error: algo"), Device::G522);
         assert!(matches!(motor.query(), Err(EngineError::BadOutput(_))));
+    }
+
+    fn respuesta(acciones: &[(&str, &str)]) -> String {
+        let acciones: Vec<String> = acciones
+            .iter()
+            .map(|(cap, estado)| {
+                format!(
+                    r#"{{"capability":"{cap}","device":"Logitech G522 LIGHTSPEED","status":"{estado}","error_message":"fallo simulado"}}"#
+                )
+            })
+            .collect();
+        format!(
+            r#"{{"name":"HeadsetControl","version":"4.4.0","api_version":"1.10","actions":[{}],"device_count":1,"devices":[{{"status":"success"}}]}}"#,
+            acciones.join(",")
+        )
+    }
+
+    #[test]
+    fn aplica_varios_ajustes_en_una_sola_llamada_a_los_g522() {
+        let motor = HeadsetControlEngine::new(
+            FakeRunner::json(&respuesta(&[
+                ("CAP_SIDETONE", "success"),
+                ("CAP_LIGHTS", "success"),
+            ])),
+            Device::G522,
+        );
+        let r = motor
+            .apply(&[Setting::Sidetone(7), Setting::Lights(false)])
+            .unwrap();
+        let llamadas = motor.runner.llamadas.borrow();
+        assert_eq!(llamadas.len(), 1);
+        assert_eq!(
+            llamadas[0],
+            [
+                "-d",
+                "046d:0b18",
+                "-s",
+                "100",
+                "-l",
+                "0",
+                "-o",
+                "json",
+                "--timeout",
+                "1000"
+            ]
+        );
+        assert!(r.iter().all(|o| o.applied));
+    }
+
+    #[test]
+    fn un_ajuste_que_falla_no_se_da_por_aplicado_y_el_resto_si() {
+        let motor = HeadsetControlEngine::new(
+            FakeRunner::json(&respuesta(&[
+                ("CAP_SIDETONE", "success"),
+                ("CAP_LIGHTS", "failure"),
+            ])),
+            Device::G522,
+        );
+        let r = motor
+            .apply(&[Setting::Sidetone(3), Setting::Lights(true)])
+            .unwrap();
+        assert!(r[0].applied);
+        assert!(!r[1].applied);
+        assert_eq!(r[1].error.as_deref(), Some("fallo simulado"));
+    }
+
+    #[test]
+    fn un_ajuste_sin_respuesta_en_actions_no_se_da_por_aplicado() {
+        let motor = HeadsetControlEngine::new(
+            FakeRunner::json(&respuesta(&[("CAP_SIDETONE", "success")])),
+            Device::G522,
+        );
+        let r = motor
+            .apply(&[Setting::Sidetone(3), Setting::VoicePrompts(false)])
+            .unwrap();
+        assert!(r[0].applied);
+        assert!(!r[1].applied);
+    }
+
+    #[test]
+    fn entiende_la_salida_real_al_aplicar() {
+        let motor = HeadsetControlEngine::new(
+            FakeRunner::json(&muestra("simulador-aplicar")),
+            Device::Simulator(0),
+        );
+        let r = motor
+            .apply(&[Setting::Sidetone(4), Setting::Lights(true)])
+            .unwrap();
+        assert!(r.iter().all(|o| o.applied));
     }
 
     #[test]

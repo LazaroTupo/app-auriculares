@@ -1,0 +1,121 @@
+//! Los ajustes que se pueden enviar a los G522, con sus opciones de headsetcontrol.
+
+/// Un ajuste de los G522. Los rangos ya están validados por quien lo crea.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Setting {
+    /// Uno de los 5 presets de los auriculares (0–4).
+    EqualizerPreset(u8),
+    /// Curva de 10 bandas, de −6 a +6 dB.
+    EqualizerCurve([f32; 10]),
+    /// Sidetone en los 10 pasos que guarda el auricular (0 = apagado, 9 = máximo).
+    Sidetone(u8),
+    /// Apagado automático en minutos (0 = nunca, hasta 90).
+    InactiveTime(u8),
+    Lights(bool),
+    VoicePrompts(bool),
+    /// Brillo del LED de silencio del micrófono (0–3).
+    MicLedBrightness(u8),
+}
+
+impl Setting {
+    /// Las opciones de headsetcontrol que lo envían.
+    pub fn args(&self) -> Vec<String> {
+        let (opcion, valor) = match *self {
+            Self::EqualizerPreset(n) => ("-p", n.to_string()),
+            Self::EqualizerCurve(curva) => ("-e", texto_de_curva(&curva)),
+            Self::Sidetone(nivel) => ("-s", sidetone_en_escala_128(nivel).to_string()),
+            Self::InactiveTime(minutos) => ("-i", minutos.to_string()),
+            Self::Lights(on) => ("-l", u8::from(on).to_string()),
+            Self::VoicePrompts(on) => ("-v", u8::from(on).to_string()),
+            Self::MicLedBrightness(n) => ("--microphone-mute-led-brightness", n.to_string()),
+        };
+        vec![opcion.to_string(), valor]
+    }
+
+    /// La capacidad con la que headsetcontrol informa su resultado en `actions`.
+    pub fn capability(&self) -> &'static str {
+        match self {
+            Self::EqualizerPreset(_) => "CAP_EQUALIZER_PRESET",
+            Self::EqualizerCurve(_) => "CAP_EQUALIZER",
+            Self::Sidetone(_) => "CAP_SIDETONE",
+            Self::InactiveTime(_) => "CAP_INACTIVE_TIME",
+            Self::Lights(_) => "CAP_LIGHTS",
+            Self::VoicePrompts(_) => "CAP_VOICE_PROMPTS",
+            Self::MicLedBrightness(_) => "CAP_MICROPHONE_MUTE_LED_BRIGHTNESS",
+        }
+    }
+}
+
+/// headsetcontrol recibe el sidetone de 0 a 128; el auricular guarda 10 pasos (0–9).
+fn sidetone_en_escala_128(nivel: u8) -> u32 {
+    (f32::from(nivel) * 128.0 / 9.0).round() as u32
+}
+
+fn texto_de_curva(curva: &[f32; 10]) -> String {
+    curva
+        .iter()
+        // Evita enviar "-0" si un cálculo deja un cero negativo.
+        .map(|v| if *v == 0.0 { 0.0 } else { *v }.to_string())
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(s: Setting) -> Vec<String> {
+        s.args()
+    }
+
+    #[test]
+    fn el_sidetone_va_en_10_pasos_que_se_envian_en_la_escala_0_a_128() {
+        assert_eq!(args(Setting::Sidetone(0)), ["-s", "0"]);
+        assert_eq!(args(Setting::Sidetone(7)), ["-s", "100"]);
+        assert_eq!(args(Setting::Sidetone(9)), ["-s", "128"]);
+    }
+
+    #[test]
+    fn la_curva_se_envia_como_diez_valores_separados_por_comas() {
+        let curva = [6.0, 6.0, 6.0, 3.0, 0.0, -3.0, -6.0, -6.0, -6.0, -1.5];
+        assert_eq!(
+            args(Setting::EqualizerCurve(curva)),
+            ["-e", "6,6,6,3,0,-3,-6,-6,-6,-1.5"]
+        );
+    }
+
+    #[test]
+    fn cada_ajuste_usa_su_opcion() {
+        assert_eq!(args(Setting::EqualizerPreset(3)), ["-p", "3"]);
+        assert_eq!(args(Setting::InactiveTime(30)), ["-i", "30"]);
+        assert_eq!(args(Setting::Lights(false)), ["-l", "0"]);
+        assert_eq!(args(Setting::VoicePrompts(true)), ["-v", "1"]);
+        assert_eq!(
+            args(Setting::MicLedBrightness(2)),
+            ["--microphone-mute-led-brightness", "2"]
+        );
+    }
+
+    #[test]
+    fn cada_ajuste_se_confirma_con_su_capacidad() {
+        assert_eq!(Setting::Sidetone(1).capability(), "CAP_SIDETONE");
+        assert_eq!(Setting::Lights(true).capability(), "CAP_LIGHTS");
+        assert_eq!(Setting::InactiveTime(0).capability(), "CAP_INACTIVE_TIME");
+        assert_eq!(
+            Setting::VoicePrompts(true).capability(),
+            "CAP_VOICE_PROMPTS"
+        );
+        assert_eq!(
+            Setting::EqualizerPreset(0).capability(),
+            "CAP_EQUALIZER_PRESET"
+        );
+        assert_eq!(
+            Setting::EqualizerCurve([0.0; 10]).capability(),
+            "CAP_EQUALIZER"
+        );
+        assert_eq!(
+            Setting::MicLedBrightness(0).capability(),
+            "CAP_MICROPHONE_MUTE_LED_BRIGHTNESS"
+        );
+    }
+}

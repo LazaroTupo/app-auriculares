@@ -5,3 +5,4 @@
 pub mod compat;
 pub mod engine;
 pub mod report;
+pub mod settings;
