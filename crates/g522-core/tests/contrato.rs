@@ -1,0 +1,26 @@
+//! Contrato con el headsetcontrol instalado: que su salida real sigue siendo la que la aplicación
+//! entiende. Necesita headsetcontrol, así que no corre en CI:
+//! `cargo test -- --ignored contrato`. Repetirlo tras cada actualización de headsetcontrol.
+
+use g522_core::compat::Compatibility;
+use g522_core::engine::{Device, HeadsetControlEngine, ProcessRunner};
+
+fn simulador(n: u8) -> HeadsetControlEngine<ProcessRunner> {
+    HeadsetControlEngine::new(ProcessRunner::headsetcontrol(), Device::Simulator(n))
+}
+
+#[test]
+#[ignore = "necesita headsetcontrol instalado"]
+fn contrato_el_headsetcontrol_instalado_es_compatible() {
+    let c = Compatibility::check(&simulador(0));
+    assert!(c.controls_enabled(), "{c:?}");
+}
+
+#[test]
+#[ignore = "necesita headsetcontrol instalado"]
+fn contrato_se_entienden_las_salidas_del_simulador() {
+    for n in 0..=6 {
+        let r = simulador(n).query().expect("la salida se entiende");
+        assert!(r.api_version.starts_with("1."), "simulador {n}: {r:?}");
+    }
+}

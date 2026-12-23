@@ -1,0 +1,279 @@
+//! El motor: lanzar headsetcontrol como proceso aparte y leer su `-o json` (ADR-0002).
+
+use std::io::{self, Read};
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use crate::report::Report;
+
+/// La salida de una ejecución de headsetcontrol.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunOutput {
+    pub stdout: String,
+    pub success: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum RunError {
+    #[error("headsetcontrol no está instalado")]
+    NotFound,
+    #[error("headsetcontrol no respondió a tiempo")]
+    TimedOut,
+    #[error("no se pudo ejecutar headsetcontrol: {0}")]
+    Io(String),
+}
+
+/// Ejecuta headsetcontrol con unos argumentos. La implementación real lanza el proceso; las
+/// pruebas usan una falsa.
+pub trait Runner {
+    fn run(&self, args: &[String]) -> Result<RunOutput, RunError>;
+}
+
+/// Lanza el programa de verdad y lo mata si no termina antes de `limit`.
+#[derive(Debug, Clone)]
+pub struct ProcessRunner {
+    program: PathBuf,
+    limit: Duration,
+}
+
+impl ProcessRunner {
+    pub fn new(program: impl Into<PathBuf>, limit: Duration) -> Self {
+        Self {
+            program: program.into(),
+            limit,
+        }
+    }
+
+    /// `headsetcontrol` del PATH, con el límite de 5 s de la arquitectura.
+    pub fn headsetcontrol() -> Self {
+        Self::new("headsetcontrol", Duration::from_secs(5))
+    }
+}
+
+impl Runner for ProcessRunner {
+    fn run(&self, args: &[String]) -> Result<RunOutput, RunError> {
+        let mut hijo = Command::new(&self.program)
+            .args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| match e.kind() {
+                io::ErrorKind::NotFound => RunError::NotFound,
+                _ => RunError::Io(e.to_string()),
+            })?;
+        // La salida se lee en otro hilo para que una salida grande no bloquee al hijo.
+        let mut tuberia = hijo.stdout.take().expect("stdout es una tubería");
+        let lector = thread::spawn(move || {
+            let mut texto = String::new();
+            let _ = tuberia.read_to_string(&mut texto);
+            texto
+        });
+        let limite = Instant::now() + self.limit;
+        let estado = loop {
+            match hijo.try_wait() {
+                Ok(Some(estado)) => break estado,
+                Ok(None) if Instant::now() >= limite => {
+                    let _ = hijo.kill();
+                    let _ = hijo.wait();
+                    let _ = lector.join();
+                    return Err(RunError::TimedOut);
+                }
+                Ok(None) => thread::sleep(Duration::from_millis(10)),
+                Err(e) => return Err(RunError::Io(e.to_string())),
+            }
+        };
+        Ok(RunOutput {
+            stdout: lector.join().unwrap_or_default(),
+            success: estado.success(),
+        })
+    }
+}
+
+/// A qué dispositivo se dirigen las órdenes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Device {
+    /// Los G522 reales, por su receptor (`-d 046d:0b18`).
+    G522,
+    /// El dispositivo simulado de headsetcontrol (`--test-device N`), para probar sin auriculares.
+    Simulator(u8),
+}
+
+impl Device {
+    /// Lee `G522_TEST_DEVICE`: un número elige el simulador; si no hay valor válido, los G522.
+    pub fn from_env() -> Self {
+        Self::parse(std::env::var("G522_TEST_DEVICE").ok().as_deref())
+    }
+
+    pub fn parse(valor: Option<&str>) -> Self {
+        valor
+            .and_then(|v| v.trim().parse::<u8>().ok())
+            .map_or(Self::G522, Self::Simulator)
+    }
+
+    fn selector(self) -> Vec<String> {
+        match self {
+            Self::G522 => vec!["-d".into(), "046d:0b18".into()],
+            Self::Simulator(n) => vec![
+                "--test-device".into(),
+                n.to_string(),
+                "-d".into(),
+                "f00b:a00c".into(),
+            ],
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
+pub enum EngineError {
+    #[error(transparent)]
+    Run(#[from] RunError),
+    #[error("salida de headsetcontrol inesperada: {0}")]
+    BadOutput(String),
+}
+
+/// Habla con headsetcontrol a través de un [`Runner`].
+#[derive(Debug, Clone)]
+pub struct HeadsetControlEngine<R> {
+    runner: R,
+    device: Device,
+}
+
+impl<R: Runner> HeadsetControlEngine<R> {
+    pub fn new(runner: R, device: Device) -> Self {
+        Self { runner, device }
+    }
+
+    /// Consulta la batería (y con ella, si los auriculares responden), con `--timeout 500`.
+    pub fn query(&self) -> Result<Report, EngineError> {
+        let mut args = self.device.selector();
+        args.extend(["-b", "-o", "json", "--timeout", "500"].map(String::from));
+        let salida = self.runner.run(&args)?;
+        // Sin receptor, headsetcontrol termina con error pero su salida JSON sigue siendo válida.
+        Report::parse(&salida.stdout).map_err(|e| EngineError::BadOutput(e.to_string()))
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use std::cell::RefCell;
+    use std::collections::VecDeque;
+    use std::time::Instant;
+
+    use super::*;
+
+    /// Runner falso: devuelve respuestas preparadas y apunta cada llamada.
+    #[derive(Default)]
+    pub(crate) struct FakeRunner {
+        respuestas: RefCell<VecDeque<Result<RunOutput, RunError>>>,
+        pub(crate) llamadas: RefCell<Vec<Vec<String>>>,
+    }
+
+    impl FakeRunner {
+        pub(crate) fn con(respuesta: Result<RunOutput, RunError>) -> Self {
+            let falso = Self::default();
+            falso.respuestas.borrow_mut().push_back(respuesta);
+            falso
+        }
+
+        pub(crate) fn json(json: &str) -> Self {
+            Self::con(Ok(RunOutput {
+                stdout: json.to_string(),
+                success: true,
+            }))
+        }
+    }
+
+    impl Runner for FakeRunner {
+        fn run(&self, args: &[String]) -> Result<RunOutput, RunError> {
+            self.llamadas.borrow_mut().push(args.to_vec());
+            self.respuestas
+                .borrow_mut()
+                .pop_front()
+                .expect("el runner falso no tenía respuesta preparada")
+        }
+    }
+
+    pub(crate) fn muestra(nombre: &str) -> String {
+        let ruta = format!(
+            "{}/../../tests/fixtures/headsetcontrol/{nombre}.json",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        std::fs::read_to_string(ruta).expect("la muestra existe")
+    }
+
+    #[test]
+    fn la_consulta_va_a_los_g522_con_timeout_de_500_ms() {
+        let motor = HeadsetControlEngine::new(
+            FakeRunner::json(&muestra("g522-success-battery_available")),
+            Device::G522,
+        );
+        motor.query().unwrap();
+        assert_eq!(
+            motor.runner.llamadas.borrow()[0],
+            ["-d", "046d:0b18", "-b", "-o", "json", "--timeout", "500"]
+        );
+    }
+
+    #[test]
+    fn en_modo_simulador_la_consulta_va_al_dispositivo_simulado() {
+        let motor = HeadsetControlEngine::new(
+            FakeRunner::json(&muestra("g522-success-battery_available")),
+            Device::Simulator(2),
+        );
+        motor.query().unwrap();
+        assert_eq!(
+            motor.runner.llamadas.borrow()[0][..4],
+            ["--test-device", "2", "-d", "f00b:a00c"]
+        );
+    }
+
+    #[test]
+    fn sin_receptor_la_salida_se_lee_aunque_headsetcontrol_termine_con_error() {
+        let motor = HeadsetControlEngine::new(
+            FakeRunner::con(Ok(RunOutput {
+                stdout: muestra("sin-receptor"),
+                success: false,
+            })),
+            Device::G522,
+        );
+        assert_eq!(motor.query().unwrap().device_count, 0);
+    }
+
+    #[test]
+    fn una_salida_que_no_es_json_es_un_error_de_salida() {
+        let motor = HeadsetControlEngine::new(FakeRunner::json("Error: algo"), Device::G522);
+        assert!(matches!(motor.query(), Err(EngineError::BadOutput(_))));
+    }
+
+    #[test]
+    fn g522_test_device_elige_el_simulador_y_si_no_los_g522() {
+        assert_eq!(Device::parse(Some("2")), Device::Simulator(2));
+        assert_eq!(Device::parse(Some("x")), Device::G522);
+        assert_eq!(Device::parse(None), Device::G522);
+    }
+
+    #[test]
+    fn un_programa_que_no_existe_es_no_instalado() {
+        let r = ProcessRunner::new("/no/existe/headsetcontrol", Duration::from_secs(1));
+        assert_eq!(r.run(&[]), Err(RunError::NotFound));
+    }
+
+    #[test]
+    fn un_programa_que_no_termina_se_corta_al_llegar_al_limite() {
+        let r = ProcessRunner::new("sleep", Duration::from_millis(200));
+        let inicio = Instant::now();
+        assert_eq!(r.run(&["5".to_string()]), Err(RunError::TimedOut));
+        assert!(inicio.elapsed() < Duration::from_secs(2));
+    }
+
+    #[test]
+    fn devuelve_la_salida_y_si_termino_bien() {
+        let r = ProcessRunner::new("echo", Duration::from_secs(2));
+        let salida = r.run(&["hola".to_string()]).unwrap();
+        assert_eq!(salida.stdout, "hola\n");
+        assert!(salida.success);
+    }
+}
