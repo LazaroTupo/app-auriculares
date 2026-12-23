@@ -9,7 +9,7 @@ Necesito configurar mis auriculares Logitech G522 LIGHTSPEED en Linux Mint 22.3 
 - Hay que recordar una opción y un rango para cada ajuste (`-s`, `-e`, `-p`, `-i`, `-l`, `-v`…) y escribir la curva del ecualizador como diez números separados por comas.
 - No hay perfiles: para volver a una combinación de ajustes hay que reescribir cada orden.
 - Los auriculares no dejan leer sus ajustes (`readable_capabilities` vacío), salvo la batería, así que no hay forma de saber qué tienen aplicado ahora mismo.
-- Al apagarlos o reiniciar el PC, los ajustes pueden volver a los de fábrica, y hay que lanzar otra vez cada orden a mano. Qué se pierde exactamente y en qué casos está por comprobar (ver supuestos).
+- Los G522 conservan sus ajustes al apagarse (comprobado el 2026-12-23), pero cambian si los uso con G HUB en Windows, con headsetcontrol en la terminal o en otro equipo. Como no se pueden leer, no sé cuándo ha pasado, y volver a mis ajustes obliga a lanzar otra vez cada orden a mano.
 - La batería solo se ve si se consulta a propósito (`headsetcontrol -b`), y a menudo me entero de que está baja cuando los auriculares ya se apagan.
 
 Lo que necesito de verdad no es "un G HUB para Linux", sino ajustar desde el escritorio lo que estos auriculares sí permiten controlar en Linux, y que esos ajustes no se pierdan.
@@ -75,15 +75,20 @@ La interfaz estará en español y preparada para traducirse. Si un ajuste se cam
 | BR-07 | Recibir las mejoras de headsetcontrol con las actualizaciones del sistema y enterarse si una actualización deja de ser compatible |
 
 ## Assumptions
-Las confirmo yo, probando con los auriculares, en la fase de viabilidad:
+Comprobado con los G522 el 2026-12-23 (request 0002):
 
-- Al apagar los G522, al desconectar el receptor o al reiniciar el PC se pierde al menos parte de los ajustes. Hay que averiguar cuáles y en qué casos.
-- Se puede detectar que los auriculares vuelven a estar disponibles en 5 s o menos, sin consultas tan frecuentes que gasten batería o CPU de forma apreciable.
-- headsetcontrol informa en los G522 de si la batería se está cargando, además del porcentaje.
-- Enviar un ajuste con headsetcontrol no altera los demás.
-- El sidetone quizá sí se pueda leer: el JSON anuncia `CAP_SIDETONE_STATUS` y un bloque `sidetone`. Si se confirma, se mostrará el valor real.
-- La salida `-o json` mantiene su formato mientras `api_version` siga en 1.x.
-- Las reglas udev que instala el PPA (`70-headsets.rules`) permiten usar headsetcontrol sin sudo en cualquier Mint 22.3. En este equipo ya funciona así.
+- **Ajustes:** al apagarlos y encenderlos se conservan el ecualizador, las luces y el sidetone.
+- **Reconexión:** se detecta a tiempo. Los auriculares responden 4,5 s después de encenderlos, y el apagado se nota en 1,3 s, consultando a headsetcontrol con `--timeout 500`.
+- **Carga:** headsetcontrol informa de si la batería se está cargando, aunque mientras carga alterna `BATTERY_CHARGING` y `BATTERY_AVAILABLE` cada minuto aproximadamente.
+- **Independencia:** enviar un ajuste no altera los demás. Cambiar el ecualizador no tocó ni las luces ni el sidetone.
+- **Sidetone:** se puede leer, en los 10 pasos (0–9) que guarda el auricular.
+
+Siguen sin comprobar, y los confirmo yo:
+
+- Si se conservan los avisos de voz desactivados: el sonido de encendido no cambia.
+- Qué pasa con los ajustes si la batería se agota del todo, al desenchufar el receptor o al reiniciar el PC.
+- Que la salida `-o json` mantenga su formato mientras `api_version` siga en 1.x.
+- Que las reglas udev que instala el PPA (`70-headsets.rules`) permitan usar headsetcontrol sin sudo en cualquier Mint 22.3. En este equipo ya funciona así.
 
 ## Constraints
 - **Plataforma:** Linux Mint 22.3 con Cinnamon 6.6 sobre X11, y los auriculares conectados por el receptor LIGHTSPEED.
@@ -97,8 +102,8 @@ Las confirmo yo, probando con los auriculares, en la fase de viabilidad:
 
 ## Risks
 - **Una actualización de headsetcontrol cambia el JSON o las opciones.** La aplicación comprueba `api_version` al arrancar y avisa, y todas las llamadas pasan por un único punto para adaptarlas rápido. Mientras tanto se puede fijar la versión con `apt-mark hold`.
-- **No se puede detectar bien la reconexión.** Se prueba en la viabilidad antes de comprometer el objetivo de 5 s; el plan B es consultar periódicamente.
-- **Las consultas periódicas interfieren con el audio o gastan batería.** Se mide en la viabilidad y se ajusta el intervalo.
+- **La detección de la reconexión depende de consultar a menudo.** Se consulta a headsetcontrol con `--timeout 500`, y así se midieron 4,5 s desde el encendido. Si una versión futura de headsetcontrol cambia esos tiempos, se revisa el objetivo de 5 s.
+- **Las consultas periódicas interfieren con el audio o gastan batería.** Se mide antes de publicar (NFR-08) y se ajusta el intervalo.
 - **Lo guardado y lo real se desincronizan** (alguien usa headsetcontrol en la terminal, o un botón de los auriculares cambia algo). Al reconectar se impone el perfil activo, y se puede volver a aplicar a mano en cualquier momento.
 - **Los cambios en ráfaga saturan el dispositivo** (por ejemplo, al arrastrar un control del ecualizador). Se limita la frecuencia de envío.
 - **Con 5 horas a la semana el proyecto se alarga y se abandona.** La 1.0 es pequeña y está priorizada, y el ecualizador paramétrico pasa a la 1.1.

@@ -3,15 +3,15 @@
 
 How well the whole system must work. Every NFR has a measurable threshold; the user stories that fulfil it cite it in their "Covers:" line.
 
-Los requisitos marcados como **provisional** dependen del spike de 1 h con los auriculares, que mide qué devuelve y cuánto tarda headsetcontrol con los G522 apagados. Se confirman o ajustan con sus resultados antes de aprobar este documento. "Los G522" son los auriculares reales en este equipo; "el simulador" es `headsetcontrol --test-device`.
+NFR-02 y NFR-03 se confirmaron con los G522 el 2026-12-23 (request 0002): los auriculares responden 4,5 s después de encenderlos, y el apagado se nota en 1,3 s, consultando a headsetcontrol con `--timeout 500`. Los registros están en `tests/fixtures/headsetcontrol/medicion-2026-12-23/`. "Los G522" son los auriculares reales en este equipo; "el simulador" es `headsetcontrol --test-device`.
 
 ## Requirements
 
 | ID | Category | Requirement | Threshold | How it is measured |
 |---|---|---|---|---|
 | NFR-01 | Rendimiento | Aplicar un perfil completo con los auriculares conectados, desde que se elige hasta que headsetcontrol confirma todos los ajustes | ≤ 1 s | Marcas de tiempo del log de la aplicación en 10 cambios de perfil seguidos con los G522; cuenta el máximo |
-| NFR-02 | Rendimiento | Recuperar los ajustes tras encender los auriculares, desde el encendido hasta la confirmación del último ajuste (objetivo 2 del BRD). Provisional | ≤ 5 s | 10 ciclos de apagado y encendido con los G522, con cronómetro y el log; cuenta el máximo |
-| NFR-03 | Rendimiento | Detectar que los auriculares se han apagado o han vuelto, desde el cambio físico hasta que la aplicación cambia de estado. Provisional | ≤ 3 s | Los mismos 10 ciclos de NFR-02; cuenta el máximo |
+| NFR-02 | Rendimiento | Recuperar los ajustes tras encender los auriculares, desde el encendido hasta la confirmación del último ajuste (objetivo 2 del BRD) | ≤ 5 s | 10 ciclos de apagado y encendido con los G522, con cronómetro y el log; cuenta el máximo |
+| NFR-03 | Rendimiento | Detectar que los auriculares se han apagado o han vuelto, desde el cambio físico hasta que la aplicación cambia de estado | ≤ 3 s | Los mismos 10 ciclos de NFR-02; cuenta el máximo |
 | NFR-04 | Rendimiento | La ventana y la bandeja no se bloquean esperando a headsetcontrol | 0 bloqueos del bucle de GTK de más de 100 ms | Prueba con un headsetcontrol falso que tarda 5 s en responder: la ventana sigue respondiendo, medido con un temporizador del bucle en modo depuración |
 | NFR-05 | Rendimiento | Tiempo desde que se lanza la aplicación hasta que su icono aparece en la bandeja | ≤ 2 s | 5 arranques con cronómetro en este equipo; cuenta el máximo |
 | NFR-06 | Consumo | CPU en reposo, con los auriculares conectados y la ventana cerrada | ≤ 1 % de un núcleo de media durante 10 min | `pidstat -p <pid> 60 10` |

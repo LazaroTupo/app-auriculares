@@ -4,9 +4,15 @@
 G522 Control: interfaz gráfica para Linux Mint 22.3 (Cinnamon, X11) que controla los auriculares Logitech G522 LIGHTSPEED usando headsetcontrol como motor externo. Guarda los ajustes en perfiles y los vuelve a aplicar al reconectar, porque el dispositivo no permite leerlos. Detalle en `docs/brd.md`.
 
 Hechos del dispositivo que lo condicionan todo (headsetcontrol 4.4.0, `-o json`, api_version 1.10):
-- Solo se lee la batería: `readable_capabilities` está vacío, así que la aplicación es la fuente de la verdad de lo aplicado.
-- Se controla: sidetone 0–128, presets del ecualizador 0–4, ecualizador de 10 bandas de −6 a +6 dB (el dispositivo admite pasos de 0,05; la interfaz usa 0,5), ecualizador paramétrico (fuera de la 1.0), luces on/off, apagado automático 0–90 min, avisos de voz on/off y LED de silencio del micrófono 0–3.
+- Solo se leen la batería (con su estado de carga) y el sidetone (`-s` sin valor; 10 pasos, 0–9). El resto no, así que la aplicación es la fuente de la verdad de lo aplicado.
+- Se controla: sidetone 0–128 (el auricular guarda solo 10 pasos), presets del ecualizador 0–4, ecualizador de 10 bandas de −6 a +6 dB (el dispositivo admite pasos de 0,05; la interfaz usa 0,5), ecualizador paramétrico (fuera de la 1.0), luces on/off, apagado automático 0–90 min, avisos de voz on/off y LED de silencio del micrófono 0–3.
 - No se controla: color RGB, Blue VO!CE ni volumen. No construir nada para ellos.
+- Medido el 2026-12-23:
+  - los ajustes se conservan al apagar;
+  - llamar siempre con `-d 046d:0b18`, y con `--timeout 500` para detectar el apagado (0,5–1,0 s por consulta, frente a 5–10 s sin él);
+  - "conectado" = la batería responde, aunque el estado sea `partial`;
+  - el estado de carga alterna entre `BATTERY_CHARGING` y `BATTERY_AVAILABLE`.
+  - Hay muestras reales en `tests/fixtures/headsetcontrol/`.
 
 ## Stack
 Propuesto, pendiente de aprobar en `docs/adr/0001-stack.md` y `docs/adr/0002-headsetcontrol-como-motor-externo-via-json.md`:

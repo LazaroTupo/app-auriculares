@@ -48,7 +48,7 @@ Serves: BR-04, BR-05
 Que los auriculares recuperen solos los ajustes del perfil activo cada vez que vuelven a estar disponibles.
 
 ### How it is done today
-No existe. Cuando apago y enciendo los auriculares o reinicio el PC, tengo que volver a lanzar a mano cada orden de headsetcontrol. Si no me acuerdo, uso los auriculares con otros ajustes sin saberlo, porque no se pueden leer.
+No existe. Los G522 conservan sus ajustes al apagarse (comprobado el 2026-12-23), pero cambian si los uso con G HUB en Windows, con headsetcontrol en la terminal o en otro equipo. Para volver a los míos tengo que lanzar a mano cada orden de headsetcontrol, y si no me doy cuenta, uso los auriculares con otros ajustes sin saberlo, porque no se pueden leer.
 
 ### How it will be done
 

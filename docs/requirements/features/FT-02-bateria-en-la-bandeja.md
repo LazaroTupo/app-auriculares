@@ -16,8 +16,9 @@ Un icono en la bandeja de Cinnamon con el porcentaje de batería de los G522, qu
 - FR-12: El sistema debe avisar con una notificación del escritorio cuando la batería baja del 20 % y cuando baja del 10 %.
 
 ## Business rules
-- RULE-04: Cada aviso de batería baja se muestra una sola vez por umbral, y se vuelve a armar cuando la batería supera de nuevo ese umbral.
+- RULE-04: Cada aviso de batería baja se muestra una sola vez por umbral, y solo se vuelve a armar cuando la batería sube 5 puntos por encima de ese umbral: al 25 % el aviso del 20 %, y al 15 % el del 10 %. El nivel que informan los auriculares oscila varios puntos.
 - RULE-05: Mientras los auriculares no están conectados, no se muestra ningún porcentaje, ni siquiera el último conocido.
+- RULE-18: El icono muestra que los auriculares se están cargando si alguna lectura de los últimos 2 minutos dice `BATTERY_CHARGING`. Mientras cargan, headsetcontrol alterna `BATTERY_CHARGING` y `BATTERY_AVAILABLE`.
 
 ## User stories
 
@@ -71,6 +72,11 @@ Scenario: apagados
   When apago los G522 y la consulta responde que están apagados
   Then el icono muestra desconectado
   And no muestra ningún porcentaje
+
+Scenario: la señal de carga no parpadea
+  Given los G522 están cargando y el icono muestra la señal de carga
+  When una consulta informa BATTERY_AVAILABLE entre dos que informan BATTERY_CHARGING
+  Then el icono sigue mostrando la señal de carga
 ```
 
 ### US-07 · Avisos de batería baja
@@ -93,6 +99,11 @@ Scenario: el aviso se vuelve a armar al cargar
   Given ya se avisó de que la batería bajó del 20 %
   When la batería sube al 25 % y después vuelve a bajar al 19 %
   Then aparece de nuevo el aviso del 20 %
+
+Scenario: el aviso no se vuelve a armar por oscilaciones
+  Given ya se avisó de que la batería bajó del 20 %
+  When la batería sube al 22 % y después vuelve a bajar al 19 %
+  Then no aparece otra notificación
 
 Scenario: baja del 10 %
   Given la batería estaba al 11 %

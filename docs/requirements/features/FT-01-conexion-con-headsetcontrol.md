@@ -17,6 +17,7 @@ La pieza que habla con los G522 a través de headsetcontrol: comprueba que está
 - RULE-01: Ningún ajuste se da por aplicado si headsetcontrol no devuelve `status: success` para él.
 - RULE-02: Solo se acepta `api_version` 1.x. Cualquier otra se considera incompatible.
 - RULE-03: La aplicación nunca incluye ni modifica código de headsetcontrol: solo lo llama como proceso aparte y lee `-o json` (ADR-0002).
+- RULE-17: Los auriculares se dan por conectados en cuanto headsetcontrol devuelve la batería (`BATTERY_AVAILABLE` o `BATTERY_CHARGING`), aunque el estado general sea `partial`. Justo al encenderse, la batería responde antes que el sidetone.
 
 ## User stories
 
@@ -89,6 +90,11 @@ Scenario: receptor desenchufado
   Given el receptor no está enchufado
   When la aplicación consulta a headsetcontrol y no encuentra los G522
   Then el estado es sin receptor
+
+Scenario: recién encendidos
+  Given los G522 acaban de encenderse
+  When la aplicación consulta a headsetcontrol y recibe la batería pero un error en el sidetone, con el estado partial
+  Then el estado es conectado
 ```
 
 ## Out of scope
