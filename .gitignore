@@ -6,3 +6,6 @@ panel.html
 .claude/worktrees/
 .hallmark/
 .taste-skill/
+
+# Rust: build output
+/target/
