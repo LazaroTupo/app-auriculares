@@ -1,0 +1,23 @@
+# G522 Control: formato, clippy y pruebas de Rust en cada push y pull request (docs/test-strategy.md).
+# El CI del marco (quoralfw.yml) va aparte y lo escribe quoralfw.
+name: rust
+on: [push, pull_request]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - name: Formato
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Pruebas (unitarias y escenarios)
+        run: cargo test
