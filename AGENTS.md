@@ -23,13 +23,13 @@ Propuesto, pendiente de aprobar en `docs/adr/0001-stack.md` y `docs/adr/0002-hea
 - Distribución: paquete `.deb` hecho con cargo-deb.
 
 ## Commands
-Pending until phase 4 (Construction).
+Previstos por la arquitectura. Todavía no hay workspace de cargo: no funcionan hasta que se cree. Detalle en `README.md`.
 
 | To | Command |
 |---|---|
-| Install | pending |
-| Run locally | pending |
-| Test | pending |
+| Install | `sudo apt install build-essential pkg-config libgtk-4-dev`, rustup, y headsetcontrol del `ppa:sapd/headsetcontrol` |
+| Run locally | `cargo run -p g522-control` (sin auriculares: `G522_TEST_DEVICE=0 cargo run -p g522-control`) |
+| Test | `cargo test`, `cargo xtask escenarios` y `cargo clippy --all-targets -- -D warnings` |
 
 ## Where things are
 
