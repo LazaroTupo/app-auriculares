@@ -1,4 +1,4 @@
-<!-- status: draft -->
+<!-- status: approved 2026-12-23 · seal a44208c58dd4 -->
 # ADR-0002 · headsetcontrol como motor externo vía JSON
 
 - Date: 2026-12-22

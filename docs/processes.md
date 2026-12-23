@@ -1,4 +1,4 @@
-<!-- status: approved 2026-12-22 · seal 47b1016f9f22 -->
+<!-- status: approved 2026-12-23 · seal 2e6b86f281ce -->
 # Business processes · app-auriculares
 
 How the business works, so the client (or you, later on) can see it at a glance. It belongs to the BRD level: it talks about roles and steps, not about screens or user stories. The roles are the ones in "Stakeholders" of the BRD.

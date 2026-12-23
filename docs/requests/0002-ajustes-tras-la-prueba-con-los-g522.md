@@ -1,4 +1,4 @@
-<!-- status: draft -->
+<!-- status: approved 2026-12-23 · seal 845c539f21a3 -->
 # Request 0002 · Ajustes tras la prueba con los G522
 
 An intake request records something that comes into the project: what was asked and what was decided. The analysis goes to the BRD and the features. Once decided, it is final: if later something has to be removed or changed, that is a new request.

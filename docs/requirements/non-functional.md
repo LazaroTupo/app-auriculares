@@ -1,4 +1,4 @@
-<!-- status: approved 2026-12-22 · seal f3ec69008b15 -->
+<!-- status: approved 2026-12-23 · seal f0f765ee49ca -->
 # Non-functional requirements · app-auriculares
 
 How well the whole system must work. Every NFR has a measurable threshold; the user stories that fulfil it cite it in their "Covers:" line.
