@@ -1,4 +1,4 @@
-<!-- status: draft -->
+<!-- status: approved 2026-12-23 · seal 1bee440994fb -->
 # ADR-0003 · Dibujar el porcentaje en el icono con cairo
 
 - Date: 2026-12-23
