@@ -46,3 +46,72 @@ fn despues_informa(m: &mut Mundo, segundos: u64, nivel: u8) {
 fn el_icono_muestra(m: &mut Mundo, nivel: u8) {
     assert_eq!(m.vista().level, Some(nivel), "{:?}", m.vista());
 }
+
+// US-06 · Ver si cargan o están apagados
+
+fn informar_carga(m: &mut Mundo, nivel: u8) {
+    m.falso
+        .responder_json(&bateria("BATTERY_CHARGING", nivel), true);
+}
+
+#[given(
+    regex = r"^los G522 están conectados y headsetcontrol informa BATTERY_CHARGING al (\d+) %$"
+)]
+fn conectados_cargando(m: &mut Mundo, nivel: u8) {
+    informar_carga(m, nivel);
+}
+
+#[given("los G522 están cargando y el icono muestra la señal de carga")]
+fn ya_cargando(m: &mut Mundo) {
+    informar_carga(m, 50);
+    m.consultar_bateria();
+    assert!(m.vista().charging);
+}
+
+#[when("apago los G522 y la consulta responde que están apagados")]
+fn apago(m: &mut Mundo) {
+    m.avanzar(2);
+    m.falso.responder_json(
+        &crate::falso::muestra("g522-partial-battery_unavailable"),
+        true,
+    );
+    m.consultar_bateria();
+}
+
+#[when("una consulta informa BATTERY_AVAILABLE entre dos que informan BATTERY_CHARGING")]
+fn lectura_sin_carga_entre_dos_de_carga(m: &mut Mundo) {
+    m.cambios.clear();
+    m.avanzar(2);
+    informar(m, 50);
+    m.consultar_bateria();
+    m.avanzar(2);
+    informar_carga(m, 50);
+    m.consultar_bateria();
+}
+
+#[then(regex = r"^el icono muestra (\d+) y la señal de carga$")]
+fn muestra_nivel_y_carga(m: &mut Mundo, nivel: u8) {
+    let vista = m.vista();
+    assert_eq!(vista.level, Some(nivel), "{vista:?}");
+    assert!(vista.charging, "{vista:?}");
+}
+
+#[then("el icono muestra desconectado")]
+fn muestra_desconectado(m: &mut Mundo) {
+    assert_eq!(m.vista().level, None, "{:?}", m.vista());
+}
+
+#[then("no muestra ningún porcentaje")]
+fn sin_porcentaje(m: &mut Mundo) {
+    assert!(m.vista().level.is_none());
+}
+
+#[then("el icono sigue mostrando la señal de carga")]
+fn sigue_cargando(m: &mut Mundo) {
+    assert!(m.vista().charging);
+    assert!(
+        m.cambios.iter().all(|v| v.charging),
+        "el icono llegó a mostrar sin cargar: {:?}",
+        m.cambios
+    );
+}

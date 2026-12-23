@@ -30,17 +30,28 @@ pub fn dibujar(vista: &TrayView, lado: i32) -> ksni::Icon {
     };
     let margen = (n / 16).max(1);
     let (inicio, fin) = (margen, n - margen - 1);
+    let fondo = if vista.charging { VERDE } else { FONDO };
     for y in inicio..=fin {
         for x in inicio..=fin {
             let esquina = (x == inicio || x == fin) && (y == inicio || y == fin);
             if !esquina {
-                lienzo.pintar(x, y, FONDO);
+                lienzo.pintar(x, y, fondo);
             }
         }
     }
-    if let Some(nivel) = vista.level {
+    match vista.level {
         // Un píxel de aire a cada lado, y el número como mucho al 65 % del alto del icono.
-        lienzo.numero(nivel, n - 2 * margen - 2, n * 65 / 100);
+        Some(nivel) => lienzo.numero(nivel, n - 2 * margen - 2, n * 65 / 100),
+        // Desconectados: una raya horizontal en lugar de un porcentaje (FR-11, RULE-05).
+        None => {
+            let (ancho, alto) = (n / 2, (n / 11).max(1));
+            let (x0, y0) = ((n - ancho) / 2, (n - alto) / 2);
+            for y in y0..y0 + alto {
+                for x in x0..x0 + ancho {
+                    lienzo.pintar(x, y, APAGADA);
+                }
+            }
+        }
     }
     ksni::Icon {
         width: lado,
@@ -51,7 +62,11 @@ pub fn dibujar(vista: &TrayView, lado: i32) -> ksni::Icon {
 
 /// ARGB: gris oscuro opaco, para que el número blanco se lea sobre cualquier panel.
 const FONDO: [u8; 4] = [255, 48, 48, 48];
+/// ARGB: verde oscuro mientras los auriculares se cargan (FR-10).
+const VERDE: [u8; 4] = [255, 46, 125, 50];
 const TINTA: [u8; 4] = [255, 255, 255, 255];
+/// ARGB: gris claro para la raya de "desconectado" (FR-11).
+const APAGADA: [u8; 4] = [255, 150, 150, 150];
 
 struct Lienzo {
     n: usize,
@@ -145,9 +160,24 @@ mod tests {
     fn vista_previa_de_iconos() {
         let carpeta = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/iconos");
         std::fs::create_dir_all(&carpeta).unwrap();
-        for nivel in [1, 5, 9, 10, 19, 20, 50, 64, 99, 100] {
+        let cargando = TrayView {
+            level: Some(64),
+            charging: true,
+        };
+        let desconectado = TrayView {
+            level: None,
+            charging: false,
+        };
+        let vistas = [1, 5, 9, 10, 19, 20, 50, 64, 99, 100]
+            .map(|n| (format!("{n:03}"), con_nivel(n)))
+            .into_iter()
+            .chain([
+                ("carga".to_string(), cargando),
+                ("desconectado".to_string(), desconectado),
+            ]);
+        for (nombre, vista) in vistas {
             for lado in LADOS {
-                let icono = dibujar(&con_nivel(nivel), lado);
+                let icono = dibujar(&vista, lado);
                 let mut pam = format!(
                     "P7\nWIDTH {lado}\nHEIGHT {lado}\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n"
                 )
@@ -155,9 +185,43 @@ mod tests {
                 for argb in icono.data.chunks(4) {
                     pam.extend_from_slice(&[argb[1], argb[2], argb[3], argb[0]]);
                 }
-                std::fs::write(carpeta.join(format!("{nivel:03}-{lado}.pam")), pam).unwrap();
+                std::fs::write(carpeta.join(format!("{nombre}-{lado}.pam")), pam).unwrap();
             }
         }
+    }
+
+    fn pixel(icono: &ksni::Icon, x: usize, y: usize) -> [u8; 4] {
+        let i = (y * icono.width as usize + x) * 4;
+        icono.data[i..i + 4].try_into().unwrap()
+    }
+
+    #[test]
+    fn cargando_el_fondo_es_verde() {
+        let vista = TrayView {
+            level: Some(50),
+            charging: true,
+        };
+        assert_eq!(pixel(&dibujar(&vista, 22), 2, 1), VERDE);
+        // "5" y "0" encienden 23 celdas; el número se sigue viendo, a escala 2.
+        assert_eq!(blancos(&dibujar(&vista, 22)), 23 * 4);
+    }
+
+    #[test]
+    fn sin_cargar_el_fondo_es_gris_oscuro() {
+        assert_eq!(pixel(&dibujar(&con_nivel(50), 22), 2, 1), FONDO);
+    }
+
+    #[test]
+    fn desconectados_se_dibuja_una_raya_gris_sin_numeros() {
+        let icono = dibujar(
+            &TrayView {
+                level: None,
+                charging: false,
+            },
+            22,
+        );
+        assert_eq!(blancos(&icono), 0);
+        assert!(icono.data.chunks(4).any(|p| p == APAGADA));
     }
 
     #[test]

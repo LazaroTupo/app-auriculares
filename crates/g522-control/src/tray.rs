@@ -27,9 +27,17 @@ impl Bandeja {
     }
 
     fn texto_de_bateria(&self) -> String {
-        match self.vista.and_then(|v| v.level) {
-            Some(nivel) => format!("Batería: {nivel} %"),
+        match self.vista {
             None => "Sin lectura de batería".into(),
+            Some(TrayView { level: None, .. }) => "Auriculares desconectados".into(),
+            Some(TrayView {
+                level: Some(nivel),
+                charging: true,
+            }) => format!("Batería: {nivel} % (cargando)"),
+            Some(TrayView {
+                level: Some(nivel),
+                charging: false,
+            }) => format!("Batería: {nivel} %"),
         }
     }
 }
@@ -57,10 +65,7 @@ impl ksni::Tray for Bandeja {
     }
 
     fn icon_pixmap(&self) -> Vec<ksni::Icon> {
-        match &self.vista {
-            Some(vista) if vista.level.is_some() => icon::iconos(vista),
-            _ => Vec::new(),
-        }
+        self.vista.as_ref().map(icon::iconos).unwrap_or_default()
     }
 
     fn tool_tip(&self) -> ksni::ToolTip {
@@ -184,5 +189,32 @@ mod tests {
         let tooltip = con_bateria(64).tool_tip();
         assert_eq!(tooltip.title, "G522 Control");
         assert_eq!(tooltip.description, "Batería: 64 %");
+    }
+
+    fn con_vista(vista: TrayView) -> Bandeja {
+        let (tx, _rx) = async_channel::unbounded();
+        let mut bandeja = Bandeja::new(tx);
+        bandeja.vista = Some(vista);
+        bandeja
+    }
+
+    #[test]
+    fn cargando_el_tooltip_lo_dice() {
+        let bandeja = con_vista(TrayView {
+            level: Some(50),
+            charging: true,
+        });
+        assert_eq!(bandeja.tool_tip().description, "Batería: 50 % (cargando)");
+    }
+
+    #[test]
+    fn desconectados_se_dibuja_el_icono_y_el_tooltip_lo_dice() {
+        let bandeja = con_vista(TrayView {
+            level: None,
+            charging: false,
+        });
+        assert_eq!(bandeja.icon_pixmap().len(), icon::LADOS.len());
+        assert_eq!(bandeja.icon_name(), "");
+        assert_eq!(bandeja.tool_tip().description, "Auriculares desconectados");
     }
 }

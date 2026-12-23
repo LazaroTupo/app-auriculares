@@ -21,7 +21,7 @@ use g522_core::monitor::Monitor;
 use falso::FakeRunner;
 
 /// Historias construidas: sus escenarios tienen que pasar. US-04 se comprueba a mano.
-const CONSTRUIDAS: &[&str] = &["US-01", "US-02", "US-03", "US-05"];
+const CONSTRUIDAS: &[&str] = &["US-01", "US-02", "US-03", "US-05", "US-06"];
 
 #[derive(Debug, Default, cucumber::World)]
 pub struct Mundo {
@@ -30,6 +30,8 @@ pub struct Mundo {
     pub resultado: Option<Vec<Outcome>>,
     pub conexion: Option<Connection>,
     pub monitor: Option<Monitor<HeadsetControlEngine<FakeRunner>>>,
+    /// Cada vista nueva que el monitor mandó al icono.
+    pub cambios: Vec<TrayView>,
     /// Reloj simulado: un instante de partida y lo que ha avanzado desde entonces.
     inicio: Option<Instant>,
     transcurrido: Duration,
@@ -48,9 +50,11 @@ impl Mundo {
     pub fn consultar_bateria(&mut self) {
         let ahora = self.ahora();
         let motor = self.motor();
-        self.monitor
+        let paso = self
+            .monitor
             .get_or_insert_with(|| Monitor::new(motor))
             .step(ahora);
+        self.cambios.extend(paso.vista);
     }
 
     pub fn vista(&self) -> TrayView {
