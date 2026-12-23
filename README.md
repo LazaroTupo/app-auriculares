@@ -2,7 +2,7 @@
 
 Interfaz gráfica para controlar los auriculares **Logitech G522 LIGHTSPEED** en Linux Mint (Cinnamon), donde no existe G HUB. Muestra la batería en la bandeja, ajusta el ecualizador, el sidetone, las luces y lo demás que los auriculares permiten, y guarda perfiles que se vuelven a aplicar al reconectar. Por debajo usa [headsetcontrol](https://github.com/Sapd/HeadsetControl) como programa aparte.
 
-> **En construcción.** Ya está hecha y probada la conexión con headsetcontrol (FT-01), en la biblioteca `g522-core`. La aplicación con bandeja y ventana todavía no se puede ejecutar: llega con FT-02. El estado al día está en [ROADMAP.md](ROADMAP.md).
+> **En construcción.** Ya funcionan la conexión con headsetcontrol (FT-01) y la batería en la bandeja (FT-02): un icono con unos auriculares y el porcentaje, que pasa a verde al cargar, se pone en gris al desconectarse, y avisa al bajar del 20 % y del 10 %. Los ajustes, los perfiles y la reaplicación llegan con FT-03, FT-04 y FT-05. El estado al día está en [ROADMAP.md](ROADMAP.md).
 
 ## How to run it
 
@@ -36,7 +36,8 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh   # Rust estable 
 # 2. Clonar y ejecutar
 git clone https://github.com/LazaroTupo/app-auriculares.git
 cd app-auriculares
-cargo run -p g522-control
+cargo run -p g522-control              # abre la ventana y deja el icono en la bandeja
+cargo run -p g522-control -- --bandeja # solo el icono, como al iniciar sesión
 ```
 
 **Sin auriculares,** la variable `G522_TEST_DEVICE` hace que la aplicación use el dispositivo simulado de headsetcontrol: `0` normal, `1` sin batería, `2` cargando, `6` batería llena.

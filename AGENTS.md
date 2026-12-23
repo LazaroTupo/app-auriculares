@@ -28,7 +28,7 @@ Rust está en `~/.cargo/bin`, que no está en el PATH de los shells no interacti
 | To | Command |
 |---|---|
 | Install | `sudo apt install build-essential pkg-config libgtk-4-dev`, rustup, y headsetcontrol del `ppa:sapd/headsetcontrol` |
-| Run locally | `cargo run -p g522-control` (llega con FT-02; sin auriculares: `G522_TEST_DEVICE=0`) |
+| Run locally | `cargo run -p g522-control -- --bandeja` (solo el icono; sin `--bandeja` abre la ventana; sin auriculares: `G522_TEST_DEVICE=0`). Comprobar la bandeja por D-Bus: el `ToolTip` y el `IconName` del item `org.kde.StatusNotifierItem-<PID>-1` |
 | Test | `cargo test` (unitarias y escenarios), `cargo test -- --ignored contrato` (con headsetcontrol instalado), `cargo fmt --all --check` y `cargo clippy --all-targets -- -D warnings` |
 
 - **Escenarios:** se ejecutan tal como están escritos en `docs/requirements/features/`. Al construir una historia, se añade su `US-NN` a `CONSTRUIDAS` en `crates/g522-core/tests/escenarios/main.rs`, y sus pasos tienen que existir.
