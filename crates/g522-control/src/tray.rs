@@ -174,7 +174,7 @@ mod tests {
 
     #[test]
     fn con_bateria_el_icono_lleva_el_porcentaje_dibujado() {
-        assert_eq!(con_bateria(64).icon_pixmap().len(), icon::LADOS.len());
+        assert_eq!(con_bateria(64).icon_pixmap().len(), icon::ALTOS.len());
     }
 
     /// La bandeja de Cinnamon prefiere el nombre de icono al dibujo si hay ambos (como recomienda
@@ -219,7 +219,7 @@ mod tests {
             level: None,
             charging: false,
         });
-        assert_eq!(bandeja.icon_pixmap().len(), icon::LADOS.len());
+        assert_eq!(bandeja.icon_pixmap().len(), icon::ALTOS.len());
         assert_eq!(bandeja.icon_name(), "");
         assert_eq!(bandeja.tool_tip().description, "Auriculares desconectados");
     }
