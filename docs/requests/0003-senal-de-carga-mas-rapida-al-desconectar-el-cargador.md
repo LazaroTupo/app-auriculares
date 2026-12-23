@@ -20,6 +20,13 @@ Se propone una ventana de **15 s**: evita el parpadeo con margen, y al desconect
 
 El usuario preguntó si se puede bajar más y si es un límite del servicio. No es un límite de la aplicación, sino de lo que informan los auriculares: mientras cargan dicen "sin cargar" a ratos (hasta 8,7 s medidos), y headsetcontrol solo transmite eso. Para los G522 no informa voltaje ni tiempo hasta la carga completa, así que no hay otra señal que distinga un corte real de un parpadeo. Cualquier ventana por encima de 8,7 s evita el parpadeo: **10 s** es el mínimo razonable, con menos margen.
 
+**Prueba en crudo del 2026-12-23** (registro: `tests/fixtures/headsetcontrol/medicion-2026-12-23/carga-crudo.tsv`). Se usó headsetcontrol 4.4.0 compilado desde su código oficial, con una sola línea añadida para imprimir los bytes de la respuesta de batería antes de traducirlos. Con el cargador conectado 2 minutos:
+- El tercer byte de la respuesta es el estado de carga: 0 (no carga), 1 (cargando), y a veces 2 y 4. headsetcontrol solo traduce 1 y 2 como cargando.
+- Al conectar, pasa a 1 en 1,2 s. Al desconectar, pasa a 0 en 1,7 s y se queda en 0 (200 lecturas seguidas).
+- Mientras carga, el propio auricular manda lecturas sueltas de 0 (22 de 322) y de 4 (7 de 322), nunca dos seguidas. El parpadeo es del auricular. Que el 4 se traduzca como "sin cargar" podría ser un fallo de headsetcontrol, que se puede reportar a su proyecto.
+
+En esta prueba bastaría con ignorar una lectura suelta. Pero la prueba anterior, con la batería al 19 %, tuvo una racha de 8,7 s, así que **10 s es el mínimo seguro**.
+
 Pendiente de la decisión del usuario: 15 s o 10 s.
 
 ## Impact
