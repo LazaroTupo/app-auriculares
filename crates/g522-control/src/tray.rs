@@ -16,6 +16,8 @@ pub struct Bandeja {
     ordenes: async_channel::Sender<Orden>,
     /// Lo que muestra el icono; `None` hasta la primera lectura.
     pub vista: Option<TrayView>,
+    /// Familia de la fuente del número: la del escritorio, como en el panel.
+    pub fuente: String,
 }
 
 impl Bandeja {
@@ -23,6 +25,7 @@ impl Bandeja {
         Self {
             ordenes,
             vista: None,
+            fuente: "Sans".into(),
         }
     }
 
@@ -65,7 +68,10 @@ impl ksni::Tray for Bandeja {
     }
 
     fn icon_pixmap(&self) -> Vec<ksni::Icon> {
-        self.vista.as_ref().map(icon::iconos).unwrap_or_default()
+        self.vista
+            .as_ref()
+            .map(|vista| icon::iconos(vista, &self.fuente))
+            .unwrap_or_default()
     }
 
     fn tool_tip(&self) -> ksni::ToolTip {

@@ -48,7 +48,13 @@ fn main() -> glib::ExitCode {
 
     app.connect_startup(|app| {
         let (ordenes, recibidas) = async_channel::unbounded();
-        let bandeja = match Bandeja::new(ordenes).spawn() {
+        let mut nueva = Bandeja::new(ordenes);
+        // La fuente del escritorio (Cinnamon la pasa a GTK), para que el número se vea como el
+        // texto del panel.
+        if let Some(nombre) = gtk::Settings::default().and_then(|s| s.gtk_font_name()) {
+            nueva.fuente = icon::familia_de_fuente(&nombre);
+        }
+        let bandeja = match nueva.spawn() {
             Ok(bandeja) => Some(bandeja),
             Err(e) => {
                 eprintln!("No se pudo mostrar el icono en la bandeja: {e}");
