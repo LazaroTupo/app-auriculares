@@ -6,6 +6,7 @@ use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crate::connection::Connection;
 use crate::report::Report;
 use crate::settings::Setting;
 
@@ -154,6 +155,12 @@ impl<R: Runner> HeadsetControlEngine<R> {
         let salida = self.runner.run(&args)?;
         // Sin receptor, headsetcontrol termina con error pero su salida JSON sigue siendo válida.
         Report::parse(&salida.stdout).map_err(|e| EngineError::BadOutput(e.to_string()))
+    }
+
+    /// Consulta si los G522 están conectados, apagados o sin receptor (FR-05).
+    pub fn connection(&self) -> Result<Connection, EngineError> {
+        self.query()
+            .map(|informe| Connection::from_report(&informe))
     }
 
     /// Envía todos los ajustes en una sola llamada (FR-03, FR-04) y devuelve, para cada uno, si

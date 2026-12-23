@@ -3,6 +3,7 @@
 //! `cargo test -- --ignored contrato`. Repetirlo tras cada actualización de headsetcontrol.
 
 use g522_core::compat::Compatibility;
+use g522_core::connection::{Battery, Connection};
 use g522_core::engine::{Device, HeadsetControlEngine, ProcessRunner};
 use g522_core::settings::Setting;
 
@@ -24,6 +25,18 @@ fn contrato_el_simulador_confirma_los_ajustes_enviados() {
         .apply(&[Setting::Sidetone(4), Setting::Lights(true)])
         .expect("headsetcontrol responde");
     assert!(r.iter().all(|o| o.applied), "{r:?}");
+}
+
+#[test]
+#[ignore = "necesita headsetcontrol instalado"]
+fn contrato_el_simulador_distingue_conectado_apagado_y_cargando() {
+    let conexion = |n| simulador(n).connection().expect("headsetcontrol responde");
+    assert!(matches!(conexion(0), Connection::Connected(_)));
+    assert_eq!(conexion(1), Connection::Off);
+    assert!(matches!(
+        conexion(2),
+        Connection::Connected(Battery { charging: true, .. })
+    ));
 }
 
 #[test]

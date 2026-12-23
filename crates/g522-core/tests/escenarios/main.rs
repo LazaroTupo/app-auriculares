@@ -11,18 +11,20 @@ use std::path::Path;
 
 use cucumber::World as _;
 use g522_core::compat::Compatibility;
+use g522_core::connection::Connection;
 use g522_core::engine::{Device, HeadsetControlEngine, Outcome};
 
 use falso::FakeRunner;
 
 /// Historias construidas: sus escenarios tienen que pasar.
-const CONSTRUIDAS: &[&str] = &["US-01", "US-02"];
+const CONSTRUIDAS: &[&str] = &["US-01", "US-02", "US-03"];
 
 #[derive(Debug, Default, cucumber::World)]
 pub struct Mundo {
     pub falso: FakeRunner,
     pub compat: Option<Compatibility>,
     pub resultado: Option<Vec<Outcome>>,
+    pub conexion: Option<Connection>,
 }
 
 impl Mundo {

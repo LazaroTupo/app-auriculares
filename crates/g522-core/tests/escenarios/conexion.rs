@@ -2,6 +2,7 @@
 
 use cucumber::{given, then, when};
 use g522_core::compat::Compatibility;
+use g522_core::connection::Connection;
 use g522_core::engine::RunError;
 use g522_core::settings::Setting;
 
@@ -175,4 +176,74 @@ fn sidetone_aplicado(m: &mut Mundo) {
 #[then("las luces no se dan por aplicadas")]
 fn luces_no_aplicadas(m: &mut Mundo) {
     assert!(!resultado_de(m, "CAP_LIGHTS"));
+}
+
+// US-03 · Saber si los auriculares están conectados
+
+fn consultar(m: &mut Mundo) {
+    m.conexion = Some(m.motor().connection().expect("headsetcontrol responde"));
+}
+
+fn consultar_con(m: &mut Mundo, muestra_real: &str, success: bool) {
+    m.falso.responder_json(&muestra(muestra_real), success);
+    consultar(m);
+}
+
+#[given("el receptor está enchufado y los G522 encendidos")]
+fn encendidos(m: &mut Mundo) {
+    m.falso
+        .responder_json(&muestra("g522-success-battery_available"), true);
+}
+
+#[given("el receptor está enchufado y los G522 apagados")]
+fn apagados(_m: &mut Mundo) {}
+
+#[given("el receptor no está enchufado")]
+fn sin_receptor(_m: &mut Mundo) {}
+
+#[given("los G522 acaban de encenderse")]
+fn recien_encendidos(_m: &mut Mundo) {}
+
+#[when("la aplicación consulta a headsetcontrol")]
+fn consulta(m: &mut Mundo) {
+    consultar(m);
+}
+
+#[when(
+    "la aplicación consulta a headsetcontrol y la batería sale BATTERY_UNAVAILABLE con el error de desconexión"
+)]
+fn consulta_apagados(m: &mut Mundo) {
+    consultar_con(m, "g522-partial-battery_unavailable", true);
+}
+
+#[when("la aplicación consulta a headsetcontrol y no encuentra los G522")]
+fn consulta_sin_receptor(m: &mut Mundo) {
+    // headsetcontrol termina con error, pero su salida sigue siendo JSON válido.
+    consultar_con(m, "sin-receptor", false);
+}
+
+#[when(
+    "la aplicación consulta a headsetcontrol y recibe la batería pero un error en el sidetone, con el estado partial"
+)]
+fn consulta_recien_encendidos(m: &mut Mundo) {
+    consultar_con(m, "g522-partial-battery_charging", true);
+}
+
+#[then("el estado es conectado")]
+fn estado_conectado(m: &mut Mundo) {
+    assert!(
+        matches!(m.conexion, Some(Connection::Connected(_))),
+        "{:?}",
+        m.conexion
+    );
+}
+
+#[then("el estado es apagado")]
+fn estado_apagado(m: &mut Mundo) {
+    assert_eq!(m.conexion, Some(Connection::Off));
+}
+
+#[then("el estado es sin receptor")]
+fn estado_sin_receptor(m: &mut Mundo) {
+    assert_eq!(m.conexion, Some(Connection::NoReceiver));
 }
