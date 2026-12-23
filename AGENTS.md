@@ -23,13 +23,16 @@ Propuesto, pendiente de aprobar en `docs/adr/0001-stack.md` y `docs/adr/0002-hea
 - Distribución: paquete `.deb` hecho con cargo-deb.
 
 ## Commands
-Previstos por la arquitectura. Todavía no hay workspace de cargo: no funcionan hasta que se cree. Detalle en `README.md`.
+Rust está en `~/.cargo/bin`, que no está en el PATH de los shells no interactivos: usar `PATH="$HOME/.cargo/bin:$PATH" cargo …`. Detalle en `README.md`.
 
 | To | Command |
 |---|---|
 | Install | `sudo apt install build-essential pkg-config libgtk-4-dev`, rustup, y headsetcontrol del `ppa:sapd/headsetcontrol` |
-| Run locally | `cargo run -p g522-control` (sin auriculares: `G522_TEST_DEVICE=0 cargo run -p g522-control`) |
-| Test | `cargo test`, `cargo xtask escenarios` y `cargo clippy --all-targets -- -D warnings` |
+| Run locally | `cargo run -p g522-control` (llega con FT-02; sin auriculares: `G522_TEST_DEVICE=0`) |
+| Test | `cargo test` (unitarias y escenarios), `cargo test -- --ignored contrato` (con headsetcontrol instalado), `cargo fmt --all --check` y `cargo clippy --all-targets -- -D warnings` |
+
+- **Escenarios:** se ejecutan tal como están escritos en `docs/requirements/features/`. Al construir una historia, se añade su `US-NN` a `CONSTRUIDAS` en `crates/g522-core/tests/escenarios/main.rs`, y sus pasos tienen que existir.
+- **Worktrees:** van en `.claude/worktrees/app-auriculares`. El hook de quoralfw exige que la carpeta se llame como el proyecto.
 
 ## Where things are
 

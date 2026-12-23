@@ -2,7 +2,7 @@
 
 What the AI needs so it does not explore blindly. One page at most; update it when the structure changes.
 
-Estado al 2026-12-23: solo hay documentos, la configuración del marco y las muestras de headsetcontrol. Lo marcado como **previsto** sale de `docs/architecture.md` y todavía no existe; al crearlo, se quita la marca.
+Estado al 2026-12-23: FT-01 está construida en `crates/g522-core`. Lo marcado como **previsto** sale de `docs/architecture.md` y todavía no existe; al crearlo, se quita la marca.
 
 ## Folders
 
@@ -14,21 +14,23 @@ Estado al 2026-12-23: solo hay documentos, la configuración del marco y las mue
 | `docs/adr/` | Decisiones técnicas: `0001-stack.md` y `0002-headsetcontrol-como-motor-externo-via-json.md` |
 | `docs/requests/` | Historial de lo pedido (`0002`). Solo para saber quién pidió algo y por qué |
 | `docs/processes/` | Un `.bpmn` (fuente editable) y un `.svg` (imagen) por proceso de negocio |
-| `tests/fixtures/headsetcontrol/` | Salidas JSON reales de los G522: encendidos, cargando, apagados y `partial` al arrancar |
+| `tests/fixtures/headsetcontrol/` | Salidas JSON reales: los G522 encendidos, cargando, apagados y `partial` al arrancar; sin receptor; y el simulador al aplicar |
 | `tests/fixtures/headsetcontrol/medicion-2026-12-23/` | Registros TSV de las 3 vueltas de apagado y encendido de la prueba |
 | `.githooks/`, `.github/workflows/quoralfw.yml`, `.claude/` | Hooks, CI y configuración del marco. Los regenera quoralfw: no editarlos |
-| `crates/g522-core/` (previsto) | Biblioteca sin GTK: motor de headsetcontrol, coordinador, batería, perfiles y estado, y reloj |
+| `crates/g522-core/src/` | Biblioteca sin GTK. Ya existen `engine.rs` (lanzar headsetcontrol, consultar y aplicar), `report.rs` (su JSON), `settings.rs` (los ajustes y sus opciones), `compat.rs` (comprobación al arrancar) y `connection.rs` (conectados, apagados o sin receptor). Previstos: coordinador, batería, perfiles y estado, y reloj |
+| `crates/g522-core/tests/escenarios/` | Arnés de cucumber: `main.rs` (lista `CONSTRUIDAS` y el `Mundo`), `extraer.rs` (de los documentos a `.feature`), `falso.rs` (headsetcontrol falso) y un archivo de pasos por funcionalidad (`conexion.rs`) |
+| `crates/g522-core/tests/contrato.rs` | Contrato con el headsetcontrol instalado (`cargo test -- --ignored contrato`) |
 | `crates/g522-control/` (previsto) | Binario: ventana (gtk4-rs), bandeja (ksni), avisos (notify-rust) y vigilante de suspensión (zbus) |
-| `xtask/` (previsto) | `cargo xtask escenarios`: extrae los escenarios, los ejecuta y escribe `docs/test-results.md` |
+| `xtask/` (previsto) | `cargo xtask escenarios`: ejecuta los escenarios y escribe sus filas en `docs/test-results.md` |
 | `packaging/` (previsto) | Entradas `.desktop` (menú y autostart) e iconos para cargo-deb |
 | `po/` (previsto) | Traducciones de gettext |
-| `.github/workflows/rust.yml` (previsto) | CI de Rust: fmt, clippy, tests, cobertura, `.deb`, lintian y audit |
+| `.github/workflows/rust.yml` | CI de Rust: fmt, clippy y tests. Se añadirán cobertura, `.deb`, lintian y audit |
 
 ## Entry points
 - **Proyecto:** `project.yaml` es la ficha y `ROADMAP.md` dice en qué fase está; también lo da `quoralfw status .`.
 - **Aplicación (prevista):** `crates/g522-control/src/main.rs`.
-- **Lógica (prevista):** `crates/g522-core/src/lib.rs`.
-- **Escenarios (previstos):** `xtask/src/main.rs`, y el arnés de cucumber en `crates/g522-core/tests/`.
+- **Lógica:** `crates/g522-core/src/lib.rs`.
+- **Escenarios:** `crates/g522-core/tests/escenarios/main.rs`, que se ejecuta con `cargo test`. Las filas de resultados vendrán con `xtask/src/main.rs` (previsto).
 
 ## To change X, start with Y
 
@@ -36,7 +38,9 @@ Estado al 2026-12-23: solo hay documentos, la configuración del marco y las mue
 |---|---|
 | Lo que tiene que hacer una funcionalidad | Su `docs/requirements/features/FT-NN-*.md`. Si está aprobada, cambiarla exige volver a aprobarla, y si cambia lo acordado, una request |
 | Un tiempo, consumo o umbral medible | `docs/requirements/non-functional.md` |
-| Cómo se llama a headsetcontrol (`-d`, `--timeout`, `actions`) | ADR-0002, los datos del dispositivo en `AGENTS.md`, y `crates/g522-core/src/engine.rs` (previsto) |
+| Cómo se llama a headsetcontrol (`-d`, `--timeout`, `actions`) | ADR-0002, los datos del dispositivo en `AGENTS.md`, y `crates/g522-core/src/engine.rs` |
+| Un ajuste o su opción de headsetcontrol | `crates/g522-core/src/settings.rs` |
+| Un escenario automático | Su texto, en el documento de funcionalidad; sus pasos, en `crates/g522-core/tests/escenarios/` |
 | Cuándo se consulta y cuándo se reaplica | "Monitor de conexión" y "Aplicador" en `docs/architecture.md`, y `crates/g522-core/src/coordinator.rs` (previsto) |
 | Los avisos y el estado de carga de la batería | RULE-04 y RULE-18 en FT-02, y `crates/g522-core/src/battery.rs` (previsto) |
 | El formato de los perfiles | "Data" en `docs/architecture.md`, y `crates/g522-core/src/profiles.rs` (previsto) |
@@ -46,8 +50,7 @@ Estado al 2026-12-23: solo hay documentos, la configuración del marco y las mue
 | Una tecnología del stack | `docs/adr/0001-stack.md`. El nombre canónico va antes en el `stack.yaml` de `ops-marco-lab` |
 
 ## Do not read
-- **`target/`:** la salida de cargo, ignorada por git.
-- **`tests/features/` (previsto):** los `.feature` que genera el xtask. La fuente está en los documentos de funcionalidad.
+- **`target/`:** la salida de cargo, ignorada por git. Incluye `target/tmp/features/`, los `.feature` que genera el arnés; la fuente está en los documentos de funcionalidad.
 - **`Cargo.lock`:** salvo que el problema sea de versiones de dependencias.
 - **`tests/fixtures/headsetcontrol/medicion-2026-12-23/*.tsv`:** registros largos. El resumen está en la request 0002 y en el BRD.
 - **`.framework/` y `../panel.html`:** archivos locales que genera el marco.

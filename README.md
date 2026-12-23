@@ -2,7 +2,7 @@
 
 Interfaz gráfica para controlar los auriculares **Logitech G522 LIGHTSPEED** en Linux Mint (Cinnamon), donde no existe G HUB. Muestra la batería en la bandeja, ajusta el ecualizador, el sidetone, las luces y lo demás que los auriculares permiten, y guarda perfiles que se vuelven a aplicar al reconectar. Por debajo usa [headsetcontrol](https://github.com/Sapd/HeadsetControl) como programa aparte.
 
-> **En construcción.** El diseño está aprobado, pero todavía no hay código. Los pasos de compilar, ejecutar y probar son los que fija la arquitectura (`docs/architecture.md`), y se confirmarán al montar el workspace. El estado al día está en [ROADMAP.md](ROADMAP.md).
+> **En construcción.** Ya está hecha y probada la conexión con headsetcontrol (FT-01), en la biblioteca `g522-core`. La aplicación con bandeja y ventana todavía no se puede ejecutar: llega con FT-02. El estado al día está en [ROADMAP.md](ROADMAP.md).
 
 ## How to run it
 
@@ -55,13 +55,15 @@ cargo deb -p g522-control        # deja el paquete en target/debian/
 ### Probarlo
 
 ```bash
-cargo fmt --check
+cargo fmt --all --check
 cargo clippy --all-targets -- -D warnings
-cargo test                         # unitarias, robustez e integridad de datos
-cargo xtask escenarios             # escenarios de las historias (cucumber) y filas de docs/test-results.md
+cargo test                         # unitarias y escenarios de las historias ya construidas
 cargo test -- --ignored contrato   # contrato con el headsetcontrol instalado (usa su simulador)
-cargo llvm-cov                     # cobertura (antes: cargo install cargo-llvm-cov)
 ```
+
+Los escenarios se leen directamente de `docs/requirements/features/`: lo que se ejecuta es exactamente lo que está escrito en las historias.
+
+**Previstos más adelante:** `cargo xtask escenarios`, que anotará los resultados en `docs/test-results.md`, y `cargo llvm-cov` para la cobertura.
 
 Las pruebas a mano (la bandeja, la interfaz, los tiempos con los auriculares reales y la instalación en una máquina virtual limpia) están en [docs/test-strategy.md](docs/test-strategy.md).
 
