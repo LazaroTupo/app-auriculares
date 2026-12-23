@@ -1,4 +1,4 @@
-<!-- status: draft -->
+<!-- status: approved 2026-12-23 · seal 0c56d330a781 -->
 # Request 0003 · Señal de carga más rápida al desconectar el cargador
 
 An intake request records something that comes into the project: what was asked and what was decided. The analysis goes to the BRD and the features. Once decided, it is final: if later something has to be removed or changed, that is a new request.
