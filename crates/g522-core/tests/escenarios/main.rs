@@ -3,21 +3,25 @@
 //! con su historia (`@US-NN`). Solo se ejecutan las historias ya construidas, y en ellas un paso
 //! sin implementar cuenta como fallo.
 
+mod bateria;
 mod conexion;
 mod extraer;
 mod falso;
 
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use cucumber::World as _;
+use g522_core::battery::TrayView;
 use g522_core::compat::Compatibility;
 use g522_core::connection::Connection;
 use g522_core::engine::{Device, HeadsetControlEngine, Outcome};
+use g522_core::monitor::Monitor;
 
 use falso::FakeRunner;
 
-/// Historias construidas: sus escenarios tienen que pasar.
-const CONSTRUIDAS: &[&str] = &["US-01", "US-02", "US-03"];
+/// Historias construidas: sus escenarios tienen que pasar. US-04 se comprueba a mano.
+const CONSTRUIDAS: &[&str] = &["US-01", "US-02", "US-03", "US-05"];
 
 #[derive(Debug, Default, cucumber::World)]
 pub struct Mundo {
@@ -25,9 +29,37 @@ pub struct Mundo {
     pub compat: Option<Compatibility>,
     pub resultado: Option<Vec<Outcome>>,
     pub conexion: Option<Connection>,
+    pub monitor: Option<Monitor<HeadsetControlEngine<FakeRunner>>>,
+    /// Reloj simulado: un instante de partida y lo que ha avanzado desde entonces.
+    inicio: Option<Instant>,
+    transcurrido: Duration,
 }
 
 impl Mundo {
+    pub fn ahora(&mut self) -> Instant {
+        *self.inicio.get_or_insert_with(Instant::now) + self.transcurrido
+    }
+
+    pub fn avanzar(&mut self, segundos: u64) {
+        self.transcurrido += Duration::from_secs(segundos);
+    }
+
+    /// Una consulta del monitor de conexión, en el instante simulado.
+    pub fn consultar_bateria(&mut self) {
+        let ahora = self.ahora();
+        let motor = self.motor();
+        self.monitor
+            .get_or_insert_with(|| Monitor::new(motor))
+            .step(ahora);
+    }
+
+    pub fn vista(&self) -> TrayView {
+        self.monitor
+            .as_ref()
+            .and_then(Monitor::view)
+            .expect("el icono todavía no muestra nada")
+    }
+
     pub fn motor(&self) -> HeadsetControlEngine<FakeRunner> {
         HeadsetControlEngine::new(self.falso.clone(), Device::G522)
     }

@@ -2,8 +2,10 @@
 //!
 //! La interfaz (`g522-control`) es una capa fina encima. Ver `docs/architecture.md`.
 
+pub mod battery;
 pub mod compat;
 pub mod connection;
 pub mod engine;
+pub mod monitor;
 pub mod report;
 pub mod settings;

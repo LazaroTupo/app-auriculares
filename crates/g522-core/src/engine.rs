@@ -136,6 +136,20 @@ pub enum EngineError {
     BadOutput(String),
 }
 
+/// Lo que el coordinador necesita del motor. La implementación real es
+/// [`HeadsetControlEngine`]; las pruebas la usan con un [`Runner`] falso.
+pub trait Engine {
+    /// Consulta si los G522 están conectados, apagados o sin receptor (FR-05).
+    fn connection(&self) -> Result<Connection, EngineError>;
+}
+
+impl<R: Runner> Engine for HeadsetControlEngine<R> {
+    fn connection(&self) -> Result<Connection, EngineError> {
+        self.query()
+            .map(|informe| Connection::from_report(&informe))
+    }
+}
+
 /// Habla con headsetcontrol a través de un [`Runner`].
 #[derive(Debug, Clone)]
 pub struct HeadsetControlEngine<R> {
@@ -155,12 +169,6 @@ impl<R: Runner> HeadsetControlEngine<R> {
         let salida = self.runner.run(&args)?;
         // Sin receptor, headsetcontrol termina con error pero su salida JSON sigue siendo válida.
         Report::parse(&salida.stdout).map_err(|e| EngineError::BadOutput(e.to_string()))
-    }
-
-    /// Consulta si los G522 están conectados, apagados o sin receptor (FR-05).
-    pub fn connection(&self) -> Result<Connection, EngineError> {
-        self.query()
-            .map(|informe| Connection::from_report(&informe))
     }
 
     /// Envía todos los ajustes en una sola llamada (FR-03, FR-04) y devuelve, para cada uno, si

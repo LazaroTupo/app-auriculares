@@ -1,5 +1,9 @@
-//! US-04: el icono de G522 Control en la bandeja de Cinnamon (StatusNotifierItem, con ksni).
-//! Cinnamon lo muestra a través de `xapp-sn-watcher`.
+//! El icono de G522 Control en la bandeja de Cinnamon (StatusNotifierItem, con ksni). Cinnamon
+//! lo muestra a través de `xapp-sn-watcher`. US-04: el icono y su menú; US-05: la batería.
+
+use g522_core::battery::TrayView;
+
+use crate::icon;
 
 /// Lo que la bandeja pide al resto de la aplicación.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -10,11 +14,23 @@ pub enum Orden {
 
 pub struct Bandeja {
     ordenes: async_channel::Sender<Orden>,
+    /// Lo que muestra el icono; `None` hasta la primera lectura.
+    pub vista: Option<TrayView>,
 }
 
 impl Bandeja {
     pub fn new(ordenes: async_channel::Sender<Orden>) -> Self {
-        Self { ordenes }
+        Self {
+            ordenes,
+            vista: None,
+        }
+    }
+
+    fn texto_de_bateria(&self) -> String {
+        match self.vista.and_then(|v| v.level) {
+            Some(nivel) => format!("Batería: {nivel} %"),
+            None => "Sin lectura de batería".into(),
+        }
     }
 }
 
@@ -30,8 +46,29 @@ impl ksni::Tray for Bandeja {
         "G522 Control".into()
     }
 
+    /// Sin lecturas todavía se ve el icono de auriculares del tema. Con el porcentaje dibujado no
+    /// se publica nombre: si hay ambos, la bandeja de Cinnamon muestra el del tema.
     fn icon_name(&self) -> String {
-        "audio-headset".into()
+        if self.icon_pixmap().is_empty() {
+            "audio-headset".into()
+        } else {
+            String::new()
+        }
+    }
+
+    fn icon_pixmap(&self) -> Vec<ksni::Icon> {
+        match &self.vista {
+            Some(vista) if vista.level.is_some() => icon::iconos(vista),
+            _ => Vec::new(),
+        }
+    }
+
+    fn tool_tip(&self) -> ksni::ToolTip {
+        ksni::ToolTip {
+            title: "G522 Control".into(),
+            description: self.texto_de_bateria(),
+            ..Default::default()
+        }
     }
 
     fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
@@ -106,5 +143,46 @@ mod tests {
         activar(&mut bandeja, "Salir");
         assert_eq!(rx.try_recv(), Ok(Orden::AbrirVentana));
         assert_eq!(rx.try_recv(), Ok(Orden::Salir));
+    }
+
+    fn con_bateria(nivel: u8) -> Bandeja {
+        let (tx, _rx) = async_channel::unbounded();
+        let mut bandeja = Bandeja::new(tx);
+        bandeja.vista = Some(TrayView {
+            level: Some(nivel),
+            charging: false,
+        });
+        bandeja
+    }
+
+    #[test]
+    fn sin_lecturas_usa_el_icono_del_tema() {
+        let (tx, _rx) = async_channel::unbounded();
+        assert!(Bandeja::new(tx).icon_pixmap().is_empty());
+    }
+
+    #[test]
+    fn con_bateria_el_icono_lleva_el_porcentaje_dibujado() {
+        assert_eq!(con_bateria(64).icon_pixmap().len(), icon::LADOS.len());
+    }
+
+    /// La bandeja de Cinnamon prefiere el nombre de icono al dibujo si hay ambos (como recomienda
+    /// StatusNotifierItem): con el porcentaje dibujado no se publica nombre.
+    #[test]
+    fn con_bateria_no_se_publica_nombre_de_icono() {
+        assert_eq!(con_bateria(64).icon_name(), "");
+    }
+
+    #[test]
+    fn sin_lecturas_se_publica_el_nombre_del_icono_del_tema() {
+        let (tx, _rx) = async_channel::unbounded();
+        assert_eq!(Bandeja::new(tx).icon_name(), "audio-headset");
+    }
+
+    #[test]
+    fn el_tooltip_dice_el_porcentaje() {
+        let tooltip = con_bateria(64).tool_tip();
+        assert_eq!(tooltip.title, "G522 Control");
+        assert_eq!(tooltip.description, "Batería: 64 %");
     }
 }

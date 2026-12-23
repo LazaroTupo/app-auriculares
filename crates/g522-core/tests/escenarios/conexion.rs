@@ -3,7 +3,7 @@
 use cucumber::{given, then, when};
 use g522_core::compat::Compatibility;
 use g522_core::connection::Connection;
-use g522_core::engine::RunError;
+use g522_core::engine::{Engine, RunError};
 use g522_core::settings::Setting;
 
 use crate::Mundo;

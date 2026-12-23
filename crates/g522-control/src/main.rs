@@ -3,19 +3,43 @@
 //! Hilos (`docs/architecture.md`): GTK en el principal, la bandeja (ksni) en el suyo, y el resto
 //! habla con GTK por canales.
 
+mod icon;
 mod tray;
 mod window;
 
 use std::cell::Cell;
 use std::rc::Rc;
 
+use g522_core::engine::{Device, HeadsetControlEngine, ProcessRunner};
+use g522_core::monitor::{Monitor, SystemClock};
 use gtk::glib;
 use gtk::prelude::*;
-use ksni::blocking::TrayMethods;
+use ksni::blocking::{Handle, TrayMethods};
 
 use tray::{Bandeja, Orden};
 
 const APP_ID: &str = "io.github.LazaroTupo.G522Control";
+
+/// El coordinador vive en su propio hilo y es el único que llama a headsetcontrol, así que las
+/// llamadas nunca se solapan. Actualiza el icono directamente: la bandeja tiene su propio hilo y
+/// el bucle de GTK nunca espera a headsetcontrol (NFR-04). Termina con el proceso.
+fn arrancar_coordinador(bandeja: Handle<Bandeja>) {
+    let motor = HeadsetControlEngine::new(ProcessRunner::headsetcontrol(), Device::from_env());
+    let lanzado = std::thread::Builder::new()
+        .name("coordinador".into())
+        .spawn(move || {
+            Monitor::new(motor).run(
+                &SystemClock,
+                |vista| {
+                    bandeja.update(|b| b.vista = Some(vista));
+                },
+                || !bandeja.is_closed(),
+            );
+        });
+    if let Err(e) = lanzado {
+        eprintln!("No se pudo arrancar el coordinador: {e}");
+    }
+}
 
 fn main() -> glib::ExitCode {
     // Desde el arranque de la sesión se lanza con `--bandeja`: solo el icono, sin abrir la ventana.
@@ -31,6 +55,9 @@ fn main() -> glib::ExitCode {
                 None
             }
         };
+        if let Some(bandeja) = bandeja.clone() {
+            arrancar_coordinador(bandeja);
+        }
         // La aplicación sigue viva sin ventanas mientras esté en la bandeja.
         let retencion = app.hold();
         let app = app.clone();

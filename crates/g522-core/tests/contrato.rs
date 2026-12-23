@@ -4,7 +4,7 @@
 
 use g522_core::compat::Compatibility;
 use g522_core::connection::{Battery, Connection};
-use g522_core::engine::{Device, HeadsetControlEngine, ProcessRunner};
+use g522_core::engine::{Device, Engine, HeadsetControlEngine, ProcessRunner};
 use g522_core::settings::Setting;
 
 fn simulador(n: u8) -> HeadsetControlEngine<ProcessRunner> {
