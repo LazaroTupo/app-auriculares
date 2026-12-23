@@ -7,10 +7,6 @@ use crate::connection::Connection;
 /// El porcentaje del icono se refresca como mucho cada 60 s (FR-08).
 pub const REFRESCO: Duration = Duration::from_secs(60);
 
-/// Se muestra "cargando" si alguna lectura de los últimos 2 minutos lo dice (RULE-18): mientras
-/// cargan, headsetcontrol alterna `BATTERY_CHARGING` y `BATTERY_AVAILABLE`.
-pub const VENTANA_DE_CARGA: Duration = Duration::from_secs(120);
-
 /// Lo que dibuja el icono de la bandeja.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TrayView {
@@ -24,7 +20,6 @@ pub struct TrayView {
 pub struct BatteryMonitor {
     vista: Option<TrayView>,
     refrescada: Option<Instant>,
-    ultima_carga: Option<Instant>,
 }
 
 impl BatteryMonitor {
@@ -33,12 +28,10 @@ impl BatteryMonitor {
     pub fn update(&mut self, conexion: Connection, ahora: Instant) -> Option<TrayView> {
         let nueva = match conexion {
             Connection::Connected(bateria) => {
-                if bateria.charging {
-                    self.ultima_carga = Some(ahora);
-                }
-                let charging = self
-                    .ultima_carga
-                    .is_some_and(|t| ahora.duration_since(t) < VENTANA_DE_CARGA);
+                // RULE-18 (request 0003): la carga, en tiempo real, tal como la dice cada lectura.
+                // Los G522 mandan a ratos una lectura suelta de "no cargo": el usuario prefiere
+                // verla a esperar.
+                let charging = bateria.charging;
                 let cambia_el_estado = self
                     .vista
                     .is_none_or(|v| v.level.is_none() || v.charging != charging);
@@ -57,7 +50,6 @@ impl BatteryMonitor {
             // RULE-05: sin conexión no hay porcentaje, ni siquiera el último conocido.
             Connection::Off | Connection::NoReceiver => {
                 self.refrescada = None;
-                self.ultima_carga = None;
                 TrayView {
                     level: None,
                     charging: false,
@@ -181,21 +173,15 @@ mod tests {
         assert_eq!(vista.and_then(|v| v.level), Some(48));
     }
 
+    /// RULE-18 (request 0003): la carga se muestra en tiempo real, lectura a lectura.
     #[test]
-    fn la_carga_no_parpadea_si_una_lectura_dice_sin_cargar() {
+    fn la_carga_sigue_cada_lectura_en_tiempo_real() {
         let mut b = BatteryMonitor::default();
         let t0 = Instant::now();
         b.update(cargando(50), t0);
-        assert_eq!(b.update(conectados(50), t0 + segundos(2)), None);
-        assert!(b.view().is_some_and(|v| v.charging));
-    }
-
-    #[test]
-    fn la_carga_deja_de_mostrarse_tras_2_minutos_sin_lecturas_de_carga() {
-        let mut b = BatteryMonitor::default();
-        let t0 = Instant::now();
-        b.update(cargando(50), t0);
-        let vista = b.update(conectados(50), t0 + segundos(121));
+        let vista = b.update(conectados(50), t0 + Duration::from_millis(1500));
         assert_eq!(vista.map(|v| v.charging), Some(false));
+        let vista = b.update(cargando(50), t0 + segundos(3));
+        assert_eq!(vista.map(|v| v.charging), Some(true));
     }
 }

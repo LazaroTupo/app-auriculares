@@ -18,7 +18,7 @@ Un icono en la bandeja de Cinnamon con el porcentaje de batería de los G522, qu
 ## Business rules
 - RULE-04: Cada aviso de batería baja se muestra una sola vez por umbral, y solo se vuelve a armar cuando la batería sube 5 puntos por encima de ese umbral: al 25 % el aviso del 20 %, y al 15 % el del 10 %. El nivel que informan los auriculares oscila varios puntos.
 - RULE-05: Mientras los auriculares no están conectados, no se muestra ningún porcentaje, ni siquiera el último conocido.
-- RULE-18: El icono muestra que los auriculares se están cargando si alguna lectura de los últimos 2 minutos dice `BATTERY_CHARGING`. Mientras cargan, headsetcontrol alterna `BATTERY_CHARGING` y `BATTERY_AVAILABLE`.
+- RULE-18: El icono muestra la carga en tiempo real, tal como la informa cada lectura, sin ventana ni retardo (request 0003). Mientras cargan, los auriculares mandan a ratos una lectura suelta de "no cargo", y el icono lo refleja durante esa consulta; el usuario lo prefiere a esperar.
 
 ## User stories
 
@@ -73,10 +73,10 @@ Scenario: apagados
   Then el icono muestra desconectado
   And no muestra ningún porcentaje
 
-Scenario: la señal de carga no parpadea
+Scenario: la señal de carga sigue cada lectura
   Given los G522 están cargando y el icono muestra la señal de carga
-  When una consulta informa BATTERY_AVAILABLE entre dos que informan BATTERY_CHARGING
-  Then el icono sigue mostrando la señal de carga
+  When la siguiente consulta informa BATTERY_AVAILABLE
+  Then el icono deja de mostrar la señal de carga
 ```
 
 ### US-07 · Avisos de batería baja

@@ -7,7 +7,7 @@ An intake request records something that comes into the project: what was asked 
 - Requested by: yo, el usuario y autor, al probar US-06 con los G522
 - Channel: conversación con Claude Code del 2026-12-23
 - Type: improvement
-- Decision: pending
+- Decision: accepted
 - Ships in: 1.0.0
 
 ## What was asked
@@ -27,10 +27,10 @@ El usuario preguntó si se puede bajar más y si es un límite del servicio. No 
 
 En esta prueba bastaría con ignorar una lectura suelta. Pero la prueba anterior, con la batería al 19 %, tuvo una racha de 8,7 s, así que **10 s es el mínimo seguro**.
 
-Pendiente de la decisión del usuario: 15 s o 10 s.
+**Decisión del usuario, 2026-12-23: tiempo real, sin ventana.** Vio en su panel una demostración en la que el icono sigue cada lectura, y la prefirió a las ventanas de 10 o 15 s. El icono reacciona a cada señal de carga o no carga, en la siguiente consulta (1,5 s). Acepta a cambio que una lectura suelta de "no cargo" se vea durante esa consulta.
 
 ## Impact
 
 | Item | Decision | Affects | Version |
 |---|---|---|---|
-| 1 | pending | FT-02: RULE-18 pasa de 2 minutos a 15 s. `docs/architecture.md`: el apartado de batería. El código: `VENTANA_DE_CARGA` en `crates/g522-core/src/battery.rs` | ninguna: entra en la 1.0.0 |
+| 1 | accepted | FT-02: RULE-18 pasa a "carga en tiempo real", y el tercer escenario de US-06 cambia de "la señal de carga no parpadea" a "la señal de carga sigue cada lectura". `docs/architecture.md`: el apartado de batería. El código: desaparece la ventana de carga de `crates/g522-core/src/battery.rs` | ninguna: entra en la 1.0.0 |

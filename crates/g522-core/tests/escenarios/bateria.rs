@@ -78,14 +78,11 @@ fn apago(m: &mut Mundo) {
     m.consultar_bateria();
 }
 
-#[when("una consulta informa BATTERY_AVAILABLE entre dos que informan BATTERY_CHARGING")]
-fn lectura_sin_carga_entre_dos_de_carga(m: &mut Mundo) {
-    m.cambios.clear();
-    m.avanzar(2);
+#[when("la siguiente consulta informa BATTERY_AVAILABLE")]
+fn siguiente_sin_carga(m: &mut Mundo) {
+    // La siguiente consulta con los auriculares conectados llega a los 1,5 s.
+    m.avanzar(1);
     informar(m, 50);
-    m.consultar_bateria();
-    m.avanzar(2);
-    informar_carga(m, 50);
     m.consultar_bateria();
 }
 
@@ -106,12 +103,9 @@ fn sin_porcentaje(m: &mut Mundo) {
     assert!(m.vista().level.is_none());
 }
 
-#[then("el icono sigue mostrando la señal de carga")]
-fn sigue_cargando(m: &mut Mundo) {
-    assert!(m.vista().charging);
-    assert!(
-        m.cambios.iter().all(|v| v.charging),
-        "el icono llegó a mostrar sin cargar: {:?}",
-        m.cambios
-    );
+#[then("el icono deja de mostrar la señal de carga")]
+fn deja_de_cargar(m: &mut Mundo) {
+    let vista = m.vista();
+    assert!(!vista.charging, "{vista:?}");
+    assert_eq!(vista.level, Some(50), "el nivel se sigue viendo: {vista:?}");
 }

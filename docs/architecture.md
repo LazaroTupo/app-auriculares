@@ -79,7 +79,7 @@ C4Component
   Container_Boundary(core, "g522-core (biblioteca)") {
     Component(coord, "Coordinador", "hilo propio", "Monitor de conexión, aplicador y estado. Único dueño del motor")
     Component(motor, "Motor", "trait Engine", "HeadsetControlEngine lanza el proceso. FakeEngine responde en las pruebas")
-    Component(bateria, "Batería", "Rust", "Ventana de carga (RULE-18) y umbrales con margen (RULE-04)")
+    Component(bateria, "Batería", "Rust", "Carga en tiempo real (RULE-18) y umbrales con margen (RULE-04)")
     Component(store, "Perfiles y estado", "serde_json", "Reglas de perfiles, importar y exportar, escritura atómica")
     Component(reloj, "Reloj", "trait Clock", "Real, o simulado en las pruebas")
   }
@@ -112,7 +112,7 @@ C4Component
 
 **Batería.**
 - **Valor mostrado:** el icono se refresca cada 60 s (FR-08), y además en cuanto cambia la conexión o la carga. Así las oscilaciones del nivel no lo hacen parpadear.
-- **Carga:** se muestra si alguna lectura de los últimos 2 minutos dice `BATTERY_CHARGING` (RULE-18).
+- **Carga:** se muestra en tiempo real, tal como la dice cada lectura (RULE-18, request 0003), aunque los auriculares manden a ratos una lectura suelta de "no cargo".
 - **Avisos:** se disparan al cruzar el 20 % y el 10 %, y se rearman a +5 puntos (RULE-04).
 
 ## Main flows (sequence)
@@ -198,7 +198,7 @@ sequenceDiagram
   participant B as Bandeja
   participant N as Avisos
   C->>T: lectura con nivel, estado de carga y hora
-  T->>T: ventana de carga de 2 minutos por RULE-18
+  T->>T: carga de la lectura actual por RULE-18
   T->>T: umbrales de 20 y 10 con rearme a +5 por RULE-04
   alt Pasaron 60 s o cambió la carga o la conexión
     T-->>C: valor que mostrar
@@ -238,7 +238,7 @@ Un perfil guarda: el ecualizador (un preset de 0 a 4, o una curva de 10 valores 
 ## Testability
 Cómo cumple la arquitectura los requisitos de `docs/test-strategy.md`:
 - **Motor intercambiable:** el trait `Engine` tiene dos implementaciones, `HeadsetControlEngine` (el proceso real) y `FakeEngine` (un guion de respuestas, que incluye las muestras reales de `tests/fixtures/headsetcontrol/`).
-- **Tiempo:** el trait `Clock` permite simular los 60 s de la batería, la ventana de 2 minutos de la carga y los tiempos de reconexión sin esperar.
+- **Tiempo:** el trait `Clock` permite simular los 60 s de la batería y los tiempos de reconexión sin esperar.
 - **Sin pantalla:** `g522-core` no depende de GTK, así que los escenarios corren en CI sin pantalla ni auriculares.
 - **Log con marcas de tiempo:** mide NFR-01, NFR-02, NFR-03 y NFR-09 con los auriculares reales.
 - **Modo simulador:** `G522_TEST_DEVICE=<N>` cambia el motor a `headsetcontrol --test-device <N> -d f00b:a00c`. Sirve para la máquina virtual sin auriculares.
