@@ -1,4 +1,4 @@
-<!-- status: draft -->
+<!-- status: approved 2026-12-22 · seal 8c03c4a5616e -->
 # FT-04 · Perfiles
 
 Epic: — · Serves: BR-03, BR-05, BR-06 · Priority: Must · Version: 1.0.0

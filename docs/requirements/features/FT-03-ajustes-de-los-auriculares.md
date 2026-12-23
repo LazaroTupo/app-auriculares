@@ -1,4 +1,4 @@
-<!-- status: draft -->
+<!-- status: approved 2026-12-22 · seal 29b94987f617 -->
 # FT-03 · Ajustes de los auriculares
 
 Epic: — · Serves: BR-02, BR-05 · Priority: Must · Version: 1.0.0

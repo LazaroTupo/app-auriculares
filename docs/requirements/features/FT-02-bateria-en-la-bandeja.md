@@ -1,4 +1,4 @@
-<!-- status: draft -->
+<!-- status: approved 2026-12-22 · seal 15e78beda0c3 -->
 # FT-02 · Batería en la bandeja
 
 Epic: — · Serves: BR-01 · Priority: Must · Version: 1.0.0
