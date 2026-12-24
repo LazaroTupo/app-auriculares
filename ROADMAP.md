@@ -192,11 +192,13 @@ You or the AI write this at the end of every session. The part above is generate
   - El usuario llevó `construccion/ft-03` a `main` (`759a985`), con FT-01 y FT-02.
 - Construcción de FT-03, en `construccion/ft-03` (2026-12-23):
   - **US-08 construida** (`4c8641e`): ventana de ajustes con el preset del ecualizador y su estado. El coordinador atiende órdenes de la ventana entre consulta y consulta, y el módulo `ajustes` guarda el valor y el estado de cada ajuste.
-  - Pendiente: la comprobación a mano de US-08 con los G522.
-  - 24 pruebas del binario, 66 de la biblioteca, 21 escenarios (70 pasos) y 4 de contrato.
+  - US-08 comprobada a mano con los G522: el ecualizador se aplica y se oye (con curvas extremas; Gaming - FPS es un cambio sutil). Los auriculares no emiten ningún tono al cambiarlo.
+  - Textos de la interfaz sin emojis, por decisión del usuario (`776951f`). La guía de estilo está pendiente de aprobar de nuevo.
+  - **US-09 construida** (`3863cd0`): las 10 bandas (se envían al soltar, RULE-06) y las curvas propias (guardar, renombrar y borrar). Las curvas viven en memoria hasta US-12, que guarda los valores entre sesiones. Pendiente: la comprobación a mano.
+  - 25 pruebas del binario, 85 de la biblioteca, 25 escenarios (83 pasos) y 4 de contrato.
 
 ### Next
-- Fase 4 · Construcción, siguiente: US-09 a US-12 de FT-03, y después FT-06 (US-21 y US-22), siguiendo `docs/ui/style-guide.md` y los mockups.
+- Fase 4 · Construcción, siguiente: US-10 a US-12 de FT-03, y después FT-06 (US-21 y US-22), siguiendo `docs/ui/style-guide.md` y los mockups.
 - El subtítulo de la ventana ("Conectados · 47 %", "Apagados" o "Sin receptor") necesita que el coordinador distinga apagados de sin receptor; hoy la vista del icono no lo hace.
 - Después: FT-04 y FT-05. Cada historia se cierra con `Closes: US-NN` en su commit.
 - Preguntas abiertas de la arquitectura: el coste de consultar cada 1,5 s (o el modo `-f`; NFR-06), y avisar al proyecto de headsetcontrol de que traduce el estado 4 como "sin cargar". Ya resueltas: el dibujo del porcentaje (ADR-0003) y el menú de ksni en Cinnamon (comprobado).
