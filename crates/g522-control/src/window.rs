@@ -8,6 +8,7 @@ use std::sync::mpsc::Sender;
 use std::time::Duration;
 
 use g522_core::ajustes::{Ajustes, Estado};
+use g522_core::connection::EstadoDeLosAuriculares;
 use g522_core::ecualizador::{
     self, BANDAS, Opcion, con_banda, curva_de, es_parametrico, filtros_de, nombre_de_banda,
 };
@@ -219,6 +220,8 @@ struct Controles {
     menu_perfil: gtk::MenuButton,
     /// La lista de perfiles dentro del menú, que se rehace al pintar.
     lista_perfiles: gtk::Box,
+    /// Debajo del título, el estado de los auriculares: "Conectados · 47 %", "Apagados"…
+    subtitulo: gtk::Label,
     eq: gtk::DropDown,
     /// Lo que ofrece cada fila del desplegable, en el mismo orden.
     opciones: RefCell<Vec<Opcion>>,
@@ -257,6 +260,8 @@ pub struct Ventana {
     yo: Weak<Ventana>,
     ordenes: Sender<Orden>,
     ajustes: RefCell<Ajustes>,
+    /// Lo último que se sabe de los auriculares, para el subtítulo.
+    estado_auriculares: Cell<Option<EstadoDeLosAuriculares>>,
     controles: RefCell<Option<Controles>>,
 }
 
@@ -266,6 +271,7 @@ impl Ventana {
             yo: yo.clone(),
             ordenes,
             ajustes: RefCell::default(),
+            estado_auriculares: Cell::default(),
             controles: RefCell::default(),
         })
     }
@@ -276,6 +282,7 @@ impl Ventana {
             let controles = self.construir(app);
             *self.controles.borrow_mut() = Some(controles);
             self.pintar();
+            self.pintar_estado();
         }
         if let Some(c) = self.controles.borrow().as_ref() {
             c.ventana.present();
@@ -286,6 +293,21 @@ impl Ventana {
     pub fn recibir(&self, ajustes: Ajustes) {
         *self.ajustes.borrow_mut() = ajustes;
         self.pintar();
+    }
+
+    /// El coordinador manda el estado nuevo de los auriculares.
+    pub fn mostrar_estado(&self, estado: EstadoDeLosAuriculares) {
+        self.estado_auriculares.set(Some(estado));
+        self.pintar_estado();
+    }
+
+    fn pintar_estado(&self) {
+        if let (Some(c), Some(estado)) = (
+            self.controles.borrow().as_ref(),
+            self.estado_auriculares.get(),
+        ) {
+            c.subtitulo.set_label(&estado.texto());
+        }
     }
 
     /// Activa un perfil elegido en el menú de la bandeja o en el de la ventana (FR-29).
@@ -1099,12 +1121,23 @@ impl Ventana {
         let barra = gtk::HeaderBar::new();
         let (menu_perfil, lista_perfiles) = self.menu_de_perfiles();
         barra.pack_start(&menu_perfil);
+        // En el centro, el nombre y, debajo, el estado de los auriculares, con las clases del tema.
+        let titulo = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        titulo.set_valign(gtk::Align::Center);
+        let nombre = gtk::Label::new(Some("G522 Control"));
+        nombre.add_css_class("title");
+        let subtitulo = gtk::Label::new(None);
+        subtitulo.add_css_class("subtitle");
+        titulo.append(&nombre);
+        titulo.append(&subtitulo);
+        barra.set_title_widget(Some(&titulo));
         ventana.set_titlebar(Some(&barra));
         ventana.set_child(Some(&caja));
         Controles {
             ventana,
             menu_perfil,
             lista_perfiles,
+            subtitulo,
             eq,
             opciones: RefCell::default(),
             estado_eq,

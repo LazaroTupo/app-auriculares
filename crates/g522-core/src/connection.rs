@@ -60,10 +60,48 @@ impl Lectura {
     }
 }
 
+/// Lo que dice la ventana de los auriculares, debajo del título (`docs/ui/style-guide.md`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EstadoDeLosAuriculares {
+    Conectados { nivel: u8, cargando: bool },
+    Apagados,
+    SinReceptor,
+}
+
+impl EstadoDeLosAuriculares {
+    /// El texto del subtítulo: "Conectados · 47 %", "Apagados" o "Sin receptor".
+    pub fn texto(self) -> String {
+        match self {
+            Self::Conectados {
+                nivel,
+                cargando: false,
+            } => format!("Conectados · {nivel} %"),
+            Self::Conectados {
+                nivel,
+                cargando: true,
+            } => format!("Conectados · {nivel} % · cargando"),
+            Self::Apagados => "Apagados".into(),
+            Self::SinReceptor => "Sin receptor".into(),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::engine::tests::muestra;
+
+    #[test]
+    fn el_estado_de_los_auriculares_se_lee_en_el_subtitulo() {
+        let conectados = |cargando| EstadoDeLosAuriculares::Conectados {
+            nivel: 47,
+            cargando,
+        };
+        assert_eq!(conectados(false).texto(), "Conectados · 47 %");
+        assert_eq!(conectados(true).texto(), "Conectados · 47 % · cargando");
+        assert_eq!(EstadoDeLosAuriculares::Apagados.texto(), "Apagados");
+        assert_eq!(EstadoDeLosAuriculares::SinReceptor.texto(), "Sin receptor");
+    }
 
     fn conexion(nombre: &str) -> Connection {
         Connection::from_report(&Report::parse(&muestra(nombre)).unwrap())

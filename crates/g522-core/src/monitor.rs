@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use crate::ajustes::{Ajustes, ErrorDePerfil};
 use crate::almacen::{self, Almacen, ErrorDeImportacion};
 use crate::battery::{Aviso, Avisos, BatteryMonitor, TrayView};
-use crate::connection::{Connection, Lectura};
+use crate::connection::{Connection, EstadoDeLosAuriculares, Lectura};
 use crate::ecualizador::{NombreInvalido, es_parametrico, propia_de};
 use crate::engine::Engine;
 use crate::settings::{Clave, Setting};
@@ -98,6 +98,8 @@ pub struct Paso {
     pub ajustes_cambiados: bool,
     /// Los ajustes que no se aplicaron al volver a aplicar el perfil, ni en el reintento (FR-39).
     pub no_aplicados: Vec<Clave>,
+    /// El estado de los auriculares para la ventana, si cambió.
+    pub estado: Option<EstadoDeLosAuriculares>,
 }
 
 /// Lo que el coordinador manda al resto de la aplicación.
@@ -113,6 +115,8 @@ pub enum Evento {
     Informe(Informe),
     /// Hay que avisar de los ajustes que siguen sin aplicarse tras el reintento (FR-39).
     NoAplicados(Vec<Clave>),
+    /// La ventana tiene que mostrar este estado de los auriculares debajo del título.
+    EstadoAuriculares(EstadoDeLosAuriculares),
 }
 
 /// Lo que la ventana le cuenta al usuario tras exportar o importar.
@@ -132,6 +136,8 @@ pub struct Monitor<E> {
     almacen: Option<Almacen>,
     /// Si los auriculares estaban conectados en la consulta anterior; `None` antes de la primera.
     conectados: Option<bool>,
+    /// Lo último que se mandó a la ventana sobre el estado de los auriculares.
+    estado_mostrado: Option<EstadoDeLosAuriculares>,
 }
 
 impl<E: Engine> Monitor<E> {
@@ -143,6 +149,7 @@ impl<E: Engine> Monitor<E> {
             ajustes: Ajustes::default(),
             almacen: None,
             conectados: None,
+            estado_mostrado: None,
         }
     }
 
@@ -180,12 +187,30 @@ impl<E: Engine> Monitor<E> {
                 }
                 (leido, Vec::new())
             };
+        let vista = self.bateria.update(conexion, ahora);
+        let estado = match conexion {
+            // El mismo nivel que el icono, que se refresca cada 60 s para no bailar (FR-08).
+            Connection::Connected(bateria) => {
+                let mostrada = self.bateria.view();
+                EstadoDeLosAuriculares::Conectados {
+                    nivel: mostrada.and_then(|v| v.level).unwrap_or(bateria.level),
+                    cargando: mostrada.map_or(bateria.charging, |v| v.charging),
+                }
+            }
+            Connection::Off => EstadoDeLosAuriculares::Apagados,
+            Connection::NoReceiver => EstadoDeLosAuriculares::SinReceptor,
+        };
+        let estado = (self.estado_mostrado != Some(estado)).then(|| {
+            self.estado_mostrado = Some(estado);
+            estado
+        });
         Paso {
-            vista: self.bateria.update(conexion, ahora),
+            vista,
             aviso: self.avisos.revisar(conexion),
             espera,
             ajustes_cambiados,
             no_aplicados,
+            estado,
         }
     }
 
@@ -410,6 +435,9 @@ impl<E: Engine> Monitor<E> {
             if paso.ajustes_cambiados {
                 al_suceder(Evento::Ajustes(Box::new(self.ajustes.clone())));
             }
+            if let Some(estado) = paso.estado {
+                al_suceder(Evento::EstadoAuriculares(estado));
+            }
             if !paso.no_aplicados.is_empty() {
                 al_suceder(Evento::NoAplicados(paso.no_aplicados));
             }
@@ -611,8 +639,50 @@ mod tests {
     #[test]
     fn run_avisa_de_cada_vista_nueva_y_espera_lo_que_toca() {
         let (eventos, esperas) = una_vuelta(FakeRunner::json(&con_bateria_al(47)), vec![]);
-        assert!(matches!(eventos[..], [Evento::Vista(_)]), "{eventos:?}");
+        assert!(
+            matches!(
+                eventos[..],
+                [Evento::Vista(_), Evento::EstadoAuriculares(_)]
+            ),
+            "{eventos:?}"
+        );
         assert_eq!(esperas, [ESPERA_CONECTADOS]);
+    }
+
+    #[test]
+    fn el_paso_trae_el_estado_de_los_auriculares_solo_cuando_cambia() {
+        let falso = FakeRunner::json(&con_bateria_al(47))
+            .y_luego(&con_bateria_al(47))
+            .y_luego(&muestra("g522-partial-battery_unavailable"))
+            .y_luego(&muestra("sin-receptor"));
+        let mut m = monitor(falso);
+        let estados: Vec<_> = (0..4).map(|_| m.step(Instant::now()).estado).collect();
+        assert_eq!(
+            estados,
+            [
+                Some(EstadoDeLosAuriculares::Conectados {
+                    nivel: 47,
+                    cargando: false
+                }),
+                None,
+                Some(EstadoDeLosAuriculares::Apagados),
+                Some(EstadoDeLosAuriculares::SinReceptor),
+            ]
+        );
+    }
+
+    #[test]
+    fn run_manda_a_la_ventana_el_estado_de_los_auriculares() {
+        let (eventos, _) = una_vuelta(FakeRunner::json(&con_bateria_al(47)), vec![]);
+        assert!(
+            eventos.contains(&Evento::EstadoAuriculares(
+                EstadoDeLosAuriculares::Conectados {
+                    nivel: 47,
+                    cargando: false
+                }
+            )),
+            "{eventos:?}"
+        );
     }
 
     #[test]

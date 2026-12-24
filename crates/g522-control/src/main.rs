@@ -16,6 +16,7 @@ use std::sync::mpsc::{self, Receiver};
 
 use g522_core::ajustes::Ajustes;
 use g522_core::almacen::Almacen;
+use g522_core::connection::EstadoDeLosAuriculares;
 use g522_core::engine::{Device, HeadsetControlEngine, ProcessRunner};
 use g522_core::monitor::{Evento, Informe, Monitor, Orden, SystemClock};
 use gtk::glib;
@@ -32,6 +33,8 @@ enum ALaVentana {
     Ajustes(Box<Ajustes>),
     /// El resultado de exportar o importar.
     Informe(Informe),
+    /// El estado de los auriculares, para el subtítulo.
+    Estado(EstadoDeLosAuriculares),
 }
 
 /// El coordinador vive en su propio hilo y es el único que llama a headsetcontrol, así que las
@@ -73,6 +76,9 @@ fn arrancar_coordinador(
                             b.activo = activo;
                         });
                         let _ = a_la_ventana.send_blocking(ALaVentana::Ajustes(ajustes));
+                    }
+                    Evento::EstadoAuriculares(estado) => {
+                        let _ = a_la_ventana.send_blocking(ALaVentana::Estado(estado));
                     }
                     Evento::Informe(informe) => {
                         let _ = a_la_ventana.send_blocking(ALaVentana::Informe(informe));
@@ -125,6 +131,7 @@ fn main() -> glib::ExitCode {
                     match mensaje {
                         ALaVentana::Ajustes(ajustes) => ventana.recibir(*ajustes),
                         ALaVentana::Informe(informe) => ventana.informar(&informe),
+                        ALaVentana::Estado(estado) => ventana.mostrar_estado(estado),
                     }
                 }
             }
