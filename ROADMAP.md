@@ -243,7 +243,7 @@ You or the AI write this at the end of every session. The part above is generate
 - Hecho: épicas, FT-01 a FT-07 y `docs/test-results.md` aprobados el 2026-12-24; la 1.0.0 está en la fase 6. `CHANGELOG.md` escrito con la 1.0.0 (en borrador), citando FT-01 a FT-07.
 - Hecho: CHANGELOG aprobado; versión 1.0.0 en `project.yaml` y en los crates; `.deb` reconstruido (`g522-control_1.0.0-1_amd64.deb`, 1,50 MB).
 - **1.0.0 publicada** (2026-12-24): el usuario llevó `construccion/ft-03` a `main` (`1595d46`) y se creó y subió la etiqueta anotada `v1.0.0`. Las 7 funcionalidades están publicadas para el marco.
-- Pendiente: la release de GitHub con el `.deb` (`g522-control_1.0.0-1_amd64.deb`). La cuenta de `gh` de este equipo no es colaboradora del repositorio: la crea el usuario en la web, o inicia sesión en `gh` con `LazaroTupo` y la crea la IA.
+- Release de GitHub publicada el 2026-12-24 con el `.deb` adjunto: https://github.com/LazaroTupo/app-auriculares/releases/tag/v1.0.0
 - Siguiente versión: el marco propone una de mantenimiento por la auditoría de dependencias (5 avisos; ninguno explotable en el `.deb`), además de lo que el usuario quiera añadir.
 - Pendientes de medir a mano: NFR-01 (hace falta un log con marcas de tiempo), NFR-02, NFR-03 y NFR-09 (ciclos cronometrados con los G522), NFR-07 (7 días), NFR-08 (30 min de música), NFR-12, NFR-18 y NFR-21 (máquina virtual limpia), NFR-14 (capturas del panel en dos temas) y NFR-16 (Tab y Orca).
 - Decisiones del usuario del 2026-12-24: NFR-06 se da por bueno contando solo el proceso (0,12 %); el sidetone leído sigue pasando a ser el valor del perfil activo (FR-19); la CI del marco (`quoralfw.yml`) se deja así y se arregla en `ops-marco-lab`.
