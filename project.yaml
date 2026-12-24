@@ -10,7 +10,7 @@ layers: [desktop, worker]        # frontend | backend | mobile | desktop | cli |
 stack: [rust, gtk]               # only canonical names from quoralfw's stack.yaml
 status: active            # active | paused | finished | archived
 origin: new            # new | adopted: how the project entered the framework
-version: 0.1.0            # SemVer; 1.0.0 is the first released version
+version: 1.0.0            # SemVer; 1.0.0 is the first released version
 start: 2026-12-22
 repo: "https://github.com/LazaroTupo/app-auriculares"   # repository URL
 demo: ""                  # demo URL, if there is one

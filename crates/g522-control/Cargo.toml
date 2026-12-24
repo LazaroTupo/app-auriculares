@@ -1,6 +1,6 @@
 [package]
 name = "g522-control"
-version = "0.1.0"
+version = "1.0.0"
 description = "G522 Control: bandeja, ventana y avisos para los Logitech G522 LIGHTSPEED en Linux Mint"
 edition.workspace = true
 license.workspace = true

@@ -1,4 +1,4 @@
-<!-- status: draft -->
+<!-- status: approved 2026-12-24 · seal f2e81d545943 -->
 # Changelog · app-auriculares
 
 All notable changes to this project, newest first. The format follows Keep a Changelog and versions follow SemVer: MAJOR when something breaks, MINOR when something new is added and PATCH when something is fixed.
