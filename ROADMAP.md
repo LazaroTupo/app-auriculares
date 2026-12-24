@@ -214,10 +214,19 @@ You or the AI write this at the end of every session. The part above is generate
   - **US-16 construida** (`f68d8f6`): exportar todos los perfiles a un JSON con el formato de `perfiles.json`, e importarlos. Un archivo dañado o con un valor fuera de rango se rechaza entero, con un aviso (FR-33); un nombre repetido entra como "Juegos (2)" (RULE-13). Probado en la ventana con el simulador por AT-SPI, sin enviar teclas.
   - **FT-04 construida.** Pendiente: la comprobación a mano del usuario (cambiar de perfil desde la bandeja con los G522, y exportar e importar con el diálogo de archivos del escritorio).
   - 33 pruebas del binario, 161 de la biblioteca, 53 escenarios (183 pasos) y 5 de contrato. Cada historia se comprobó con al menos una mutación.
+- Construcción de FT-05, en `construccion/ft-03` (2026-12-24):
+  - **US-17 construida** (`b808756`): entradas `.desktop` del menú y del arranque con la sesión en `packaging/`, y `[package.metadata.deb]` para cargo-deb. El `.deb` (1,4 MB) instala la de arranque en `/etc/xdg/autostart/` (lanza `g522-control --bandeja`) y depende de headsetcontrol. La primera consulta con los auriculares conectados aplica el perfil activo (FR-35).
+  - **US-18 construida** (`936408f`): cada vez que los auriculares vuelven (de apagados o sin receptor a conectados), se aplican todos los ajustes del perfil activo, incluidos los pendientes, en una sola llamada y en esa misma consulta. Sin perfil no se envía nada (RULE-16). El sidetone leído en esa consulta no se apunta, porque es de antes de aplicar (RULE-15).
+  - **US-19 construida** (`6da7c0e`): lo que falla se reintenta una vez; lo que sigue fallando queda pendiente y sale una notificación "Ajustes sin aplicar" con los ajustes (FR-38, FR-39).
+  - **US-20 construida** (`ce16528`): vigilante de suspensión (zbus, `PrepareForSleep` de logind) y "Volver a aplicar el perfil" en la bandeja; los dos piden reaplicar, y se aplica en la consulta siguiente si los auriculares están conectados. Probado con el simulador pulsando la bandeja por D-Bus.
+  - **FT-05 construida, y con ella las 6 funcionalidades de la 1.0.0.** La versión pasa a la fase 5 · Pruebas e integración.
+  - 37 pruebas del binario, 176 de la biblioteca, 62 escenarios (215 pasos) y 5 de contrato. Cada historia se comprobó con al menos una mutación.
 
 ### Next
-- Fase 4 · Construcción, siguiente: FT-05 (reaplicación al reconectar), la última funcionalidad de la 1.0.0. Cada historia se cierra con `Closes: US-NN` en su commit.
-- El usuario comprueba a mano FT-04.
+- Fase 5 · Pruebas e integración: ejecutar todos los escenarios y las comprobaciones de los NFR, y escribir `docs/test-results.md` (una fila por escenario).
+- El usuario comprueba a mano FT-04 y FT-05: iniciar sesión y ver el icono (US-17), apagar y encender los G522 midiendo NFR-02 y NFR-09 (US-18), suspender y reanudar el PC (US-20), y la opción "Volver a aplicar el perfil" de la bandeja.
+- Decisión pendiente del usuario: el sidetone leído (FR-19, construido en US-10) pasa a ser el valor del perfil activo, así que un cambio de sidetone hecho fuera de la aplicación con los auriculares encendidos no se revierte al volver a aplicar el perfil; los demás ajustes, que no se pueden leer, sí. Si se quiere que se revierta también, hace falta una request que cambie FR-19 (mostrar el nivel leído sin cambiar el perfil).
+- Decisión pendiente del usuario: el campo `maintainer` del `.deb` dice solo "Lazaro"; Debian espera también un correo, que el usuario elige.
 - El subtítulo de la ventana ("Conectados · 47 %", "Apagados" o "Sin receptor") necesita que el coordinador distinga apagados de sin receptor; hoy la vista del icono no lo hace.
 - Pendiente de FT-03: la prueba de NFR-10 con `SIGKILL` durante el guardado.
 - Preguntas abiertas de la arquitectura: el coste de consultar cada 1,5 s (o el modo `-f`; NFR-06), y avisar al proyecto de headsetcontrol de que traduce el estado 4 como "sin cargar". Ya resueltas: el dibujo del porcentaje (ADR-0003) y el menú de ksni en Cinnamon (comprobado).
