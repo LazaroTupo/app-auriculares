@@ -1,7 +1,7 @@
 <!-- status: approved 2026-12-22 · seal acbc20f9b865 -->
 # FT-05 · Reaplicación al reconectar
 
-Epic: — · Serves: BR-04, BR-05 · Priority: Must · Version: 1.0.0
+Epic: EP-02 · Serves: BR-04, BR-05 · Priority: Must · Version: 1.0.0
 
 ## What and why
 La aplicación arranca con la sesión y, cada vez que los G522 vuelven a estar disponibles (al encenderlos, al volver al alcance del receptor, al arrancar el PC o al salir de suspensión), les vuelve a aplicar el perfil activo con los cambios pendientes. Si algo falla, lo reintenta y avisa. Sirve para que los ajustes elegidos no se pierdan sin tener que hacer nada.

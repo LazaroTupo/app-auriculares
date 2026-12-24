@@ -1,7 +1,7 @@
 <!-- status: approved 2026-12-24 · seal 60807f1abb8b -->
 # FT-06 · Ecualizador paramétrico
 
-Epic: — · Serves: BR-02, BR-05 · Priority: Must · Version: 1.0.0
+Epic: EP-01 · Serves: BR-02, BR-05 · Priority: Must · Version: 1.0.0
 
 ## What and why
 Una segunda vista del ecualizador en la ventana de ajustes: 10 filtros en los que se elige la frecuencia, la ganancia y el ancho (Q) de cada uno, sobre una gráfica de la curva resultante. Sirve para corregir el sonido con más precisión que con 10 bandas fijas. En los G522 es el mismo ecualizador que el de 10 bandas, así que se cambia de una vista a otra sin perder lo que suena, y en la paramétrica los presets se ven con sus filtros exactos (requests 0004 y 0006).

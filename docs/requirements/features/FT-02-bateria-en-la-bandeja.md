@@ -1,7 +1,7 @@
 <!-- status: approved 2026-12-23 · seal 89b35f089591 -->
 # FT-02 · Batería en la bandeja
 
-Epic: — · Serves: BR-01 · Priority: Must · Version: 1.0.0
+Epic: EP-01 · Serves: BR-01 · Priority: Must · Version: 1.0.0
 
 ## What and why
 Un icono en la bandeja de Cinnamon con el porcentaje de batería de los G522, que indica si se están cargando o están apagados, y avisos del escritorio antes de que se agote. Sirve para ver la batería sin abrir nada y no enterarse de que está baja cuando los auriculares ya se han apagado.

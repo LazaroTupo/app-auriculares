@@ -1,7 +1,7 @@
 <!-- status: approved 2026-12-23 · seal 3b5bfcca3795 -->
 # FT-04 · Perfiles
 
-Epic: — · Serves: BR-03, BR-05, BR-06 · Priority: Must · Version: 1.0.0
+Epic: EP-02 · Serves: BR-03, BR-05, BR-06 · Priority: Must · Version: 1.0.0
 
 ## What and why
 Perfiles con nombre que guardan todos los ajustes de los G522. Se cambian desde la ventana o desde el menú de la bandeja, y se pueden exportar e importar a un archivo. Sirve para pasar de una combinación a otra (juegos, películas, llamadas) en dos clics, y para llevar los perfiles a otro equipo.

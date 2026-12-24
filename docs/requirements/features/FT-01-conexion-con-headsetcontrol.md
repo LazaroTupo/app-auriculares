@@ -1,7 +1,7 @@
 <!-- status: approved 2026-12-23 · seal 48ed3a344710 -->
 # FT-01 · Conexión con headsetcontrol
 
-Epic: — · Serves: BR-07 · Priority: Must · Version: 1.0.0
+Epic: EP-01 · Serves: BR-07 · Priority: Must · Version: 1.0.0
 
 ## What and why
 La pieza que habla con los G522 a través de headsetcontrol: comprueba que está instalado y es compatible, envía los ajustes y confirma cada uno, y sabe si los auriculares están conectados. Todas las demás funcionalidades se apoyan en ella. Sirve para seguir recibiendo las mejoras de headsetcontrol con apt y enterarse si una actualización deja de ser compatible.

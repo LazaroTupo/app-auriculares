@@ -1,7 +1,7 @@
 <!-- status: approved 2026-12-24 · seal d487965eaccb -->
 # FT-07 · Idioma de la interfaz
 
-Epic: — · Serves: BR-08 · Priority: Must · Version: 1.0.0
+Epic: EP-01 · Serves: BR-08 · Priority: Must · Version: 1.0.0
 
 ## What and why
 Una opción en la ventana para elegir el idioma de toda la interfaz: español o inglés. Al elegirlo cambian al momento la ventana y sus diálogos, el menú de la bandeja y su texto de ayuda, los textos de ayuda y los nombres accesibles de los controles, y los avisos del escritorio; y se recuerda entre sesiones. Sirve para usar la aplicación en cualquiera de los dos idiomas (request 0007).

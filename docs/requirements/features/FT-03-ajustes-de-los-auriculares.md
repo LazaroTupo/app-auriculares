@@ -1,7 +1,7 @@
 <!-- status: approved 2026-12-23 · seal fd62dff0d27c -->
 # FT-03 · Ajustes de los auriculares
 
-Epic: — · Serves: BR-02, BR-05 · Priority: Must · Version: 1.0.0
+Epic: EP-01 · Serves: BR-02, BR-05 · Priority: Must · Version: 1.0.0
 
 ## What and why
 Una ventana con todo lo que los G522 permiten controlar en Linux: ecualizador (presets, curva de 10 bandas y curvas propias; el paramétrico está en FT-06), sidetone, apagado automático, luces, avisos de voz y LED del micrófono. Junto a cada ajuste se ve si está aplicado. Sirve para ajustar los auriculares sin terminal y saber qué tienen aplicado, aunque no se pueda leer de ellos.
