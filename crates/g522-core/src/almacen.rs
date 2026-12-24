@@ -179,6 +179,61 @@ impl Almacen {
 
     /// Guarda los ajustes, de forma atómica (NFR-10).
     pub fn guardar(&self, ajustes: &Ajustes) -> std::io::Result<()> {
+        let (archivo, estados) = archivo_de_perfiles(ajustes);
+        escribir_atomico(&self.perfiles, &a_json(&archivo)?)?;
+        escribir_atomico(
+            &self.estado,
+            &a_json(&ArchivoEstado {
+                version: VERSION,
+                estados,
+                vista_parametrica: ajustes.vista_parametrica(),
+            })?,
+        )
+    }
+}
+
+/// Exporta todos los perfiles y las curvas propias a `ruta`, con el formato de `perfiles.json`
+/// (FR-32).
+pub fn exportar(ajustes: &Ajustes, ruta: &Path) -> std::io::Result<()> {
+    let (archivo, _) = archivo_de_perfiles(ajustes);
+    escribir_atomico(ruta, &a_json(&archivo)?)
+}
+
+/// Por qué no se puede importar un archivo.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum ErrorDeImportacion {
+    #[error("No se puede leer el archivo: {0}")]
+    NoSeLee(String),
+    #[error(
+        "El archivo no es válido: está dañado o trae valores fuera de rango. No se ha añadido ni cambiado ningún perfil."
+    )]
+    NoEsValido,
+}
+
+/// Lee los perfiles de un archivo exportado. Si está dañado o trae algún valor fuera de rango, se
+/// rechaza entero (FR-33).
+pub fn importar(ruta: &Path) -> Result<Vec<(String, PerfilGuardado)>, ErrorDeImportacion> {
+    let texto =
+        std::fs::read_to_string(ruta).map_err(|e| ErrorDeImportacion::NoSeLee(e.to_string()))?;
+    let archivo: ArchivoPerfiles =
+        serde_json::from_str(&texto).map_err(|_| ErrorDeImportacion::NoEsValido)?;
+    let curvas_validas = archivo.curvas.values().all(|curva| match curva {
+        CurvaGuardada::Bandas(bandas) => curva_valida(bandas),
+        CurvaGuardada::Parametrica { filtros } => filtros_validos(filtros).is_some(),
+    });
+    if !curvas_validas || !archivo.perfiles.values().all(Perfil::es_valido) {
+        return Err(ErrorDeImportacion::NoEsValido);
+    }
+    Ok(archivo
+        .perfiles
+        .iter()
+        .map(|(nombre, perfil)| (nombre.clone(), perfil.guardado()))
+        .collect())
+}
+
+/// `perfiles.json` con todos los perfiles, y el estado de los ajustes del activo.
+fn archivo_de_perfiles(ajustes: &Ajustes) -> (ArchivoPerfiles, BTreeMap<Clave, Estado>) {
+    {
         let mut perfil = Perfil::default();
         let mut estados = BTreeMap::new();
         for (ajuste, estado) in ajustes.valores() {
@@ -214,15 +269,7 @@ impl Almacen {
             perfiles,
             curvas,
         };
-        escribir_atomico(&self.perfiles, &a_json(&archivo)?)?;
-        escribir_atomico(
-            &self.estado,
-            &a_json(&ArchivoEstado {
-                version: VERSION,
-                estados,
-                vista_parametrica: ajustes.vista_parametrica(),
-            })?,
-        )
+        (archivo, estados)
     }
 }
 
@@ -232,6 +279,17 @@ fn a_json(valor: &impl Serialize) -> std::io::Result<String> {
 }
 
 impl Perfil {
+    /// Si todos los valores del perfil están dentro de rango (para importar, FR-33).
+    fn es_valido(&self) -> bool {
+        let ecualizador_valido =
+            |e: &Option<Ecualizador>| e.as_ref().is_none_or(|e| e.a_ajuste().is_some());
+        ecualizador_valido(&self.ecualizador)
+            && ecualizador_valido(&self.ultimo_de_bandas)
+            && self.sidetone.is_none_or(|n| n <= 9)
+            && self.apagado_automatico.is_none_or(|m| m <= 90)
+            && self.led_microfono.is_none_or(|n| n <= 3)
+    }
+
     /// Un perfil que no es el activo, para guardarlo.
     fn desde(guardado: &PerfilGuardado) -> Self {
         let mut perfil = Self::default();
@@ -643,6 +701,55 @@ pub(crate) mod tests {
         ajustes.poner_vista(true);
         carpeta.almacen().guardar(&ajustes).unwrap();
         assert!(carpeta.almacen().cargar().vista_parametrica());
+    }
+
+    fn con_dos_perfiles() -> Ajustes {
+        let mut ajustes = Ajustes::default();
+        ajustes.elegir(Setting::Sidetone(2));
+        ajustes.crear_perfil("Cine").unwrap();
+        ajustes.crear_perfil("Juegos").unwrap();
+        ajustes.elegir(Setting::EqualizerPreset(3));
+        ajustes
+    }
+
+    #[test]
+    fn lo_exportado_se_puede_importar() {
+        let carpeta = Carpeta::nueva();
+        let ruta = carpeta.0.join("perfiles-g522.json");
+        exportar(&con_dos_perfiles(), &ruta).unwrap();
+        let importados = importar(&ruta).unwrap();
+        let nombres: Vec<&str> = importados.iter().map(|(n, _)| n.as_str()).collect();
+        // El primer cambio creó "Predeterminado" (RULE-11).
+        assert_eq!(nombres, ["Cine", "Juegos", PERFIL_INICIAL]);
+        assert_eq!(
+            importados[1].1.valores.get(&Clave::Ecualizador),
+            Some(&Setting::EqualizerPreset(3))
+        );
+    }
+
+    #[test]
+    fn un_archivo_con_un_valor_fuera_de_rango_se_rechaza_entero() {
+        let carpeta = Carpeta::nueva();
+        let ruta = carpeta.0.join("raro.json");
+        let json = serde_json::json!({
+            "version": 1,
+            "perfil_activo": "A",
+            "perfiles": { "A": { "sidetone": 3 }, "B": { "sidetone": 200 } }
+        });
+        std::fs::write(&ruta, json.to_string()).unwrap();
+        assert_eq!(importar(&ruta), Err(ErrorDeImportacion::NoEsValido));
+    }
+
+    #[test]
+    fn un_archivo_danado_o_que_no_existe_no_se_importa() {
+        let carpeta = Carpeta::nueva();
+        let ruta = carpeta.0.join("roto.json");
+        std::fs::write(&ruta, "{ esto no es JSON").unwrap();
+        assert_eq!(importar(&ruta), Err(ErrorDeImportacion::NoEsValido));
+        assert!(matches!(
+            importar(&carpeta.0.join("no-existe.json")),
+            Err(ErrorDeImportacion::NoSeLee(_))
+        ));
     }
 
     #[test]

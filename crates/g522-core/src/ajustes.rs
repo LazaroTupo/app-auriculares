@@ -188,6 +188,28 @@ impl Ajustes {
             .ok_or(ErrorDePerfil::NoExiste)
     }
 
+    /// Añade perfiles importados sin tocar los que hay: un nombre repetido se añade con sufijo,
+    /// por ejemplo "Juegos (2)" (RULE-13). Devuelve los nombres con que quedaron.
+    pub fn importar_perfiles(&mut self, perfiles: Vec<(String, PerfilGuardado)>) -> Vec<String> {
+        perfiles
+            .into_iter()
+            .map(|(nombre, perfil)| {
+                let base = match nombre.trim() {
+                    "" => "Perfil importado",
+                    limpio => limpio,
+                };
+                let mut candidato = base.to_string();
+                let mut numero = 2;
+                while self.validar_nombre_de_perfil(&candidato, None).is_err() {
+                    candidato = format!("{base} ({numero})");
+                    numero += 1;
+                }
+                self.otros.insert(candidato.clone(), perfil);
+                candidato
+            })
+            .collect()
+    }
+
     /// Los demás perfiles, para guardarlos.
     pub fn otros_perfiles(&self) -> impl Iterator<Item = (&str, &PerfilGuardado)> + '_ {
         self.otros
@@ -591,6 +613,26 @@ mod tests {
             ErrorDePerfil::EsElActivo.to_string(),
             "Es el perfil activo: antes de borrarlo, activa otro."
         );
+    }
+
+    #[test]
+    fn importar_un_nombre_repetido_le_anade_un_sufijo_y_no_toca_el_original() {
+        let mut ajustes = Ajustes::default();
+        ajustes.elegir(Setting::Sidetone(3));
+        ajustes.crear_perfil("Juegos").unwrap();
+        let importado = |nivel| PerfilGuardado {
+            valores: BTreeMap::from([(Clave::Sidetone, Setting::Sidetone(nivel))]),
+            ultima_de_bandas: None,
+        };
+        let nombres = ajustes.importar_perfiles(vec![
+            ("Juegos".into(), importado(7)),
+            ("Juegos".into(), importado(8)),
+            ("Llamadas".into(), importado(5)),
+        ]);
+        assert_eq!(nombres, ["Juegos (2)", "Juegos (3)", "Llamadas"]);
+        assert_eq!(ajustes.perfil_activo(), Some("Juegos"));
+        assert_eq!(de_perfil(&ajustes, "Juegos"), [Setting::Sidetone(3)]);
+        assert_eq!(de_perfil(&ajustes, "Juegos (2)"), [Setting::Sidetone(7)]);
     }
 
     #[test]

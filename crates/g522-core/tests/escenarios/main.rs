@@ -16,8 +16,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use cucumber::World as _;
-use g522_core::ajustes::ErrorDePerfil;
-use g522_core::almacen::Almacen;
+use g522_core::ajustes::{Ajustes, ErrorDePerfil};
+use g522_core::almacen::{Almacen, ErrorDeImportacion};
 use g522_core::battery::{Aviso, TrayView};
 use g522_core::compat::Compatibility;
 use g522_core::connection::Connection;
@@ -32,7 +32,7 @@ use falso::FakeRunner;
 /// Historias construidas: sus escenarios tienen que pasar. US-04 se comprueba a mano.
 const CONSTRUIDAS: &[&str] = &[
     "US-01", "US-02", "US-03", "US-05", "US-06", "US-07", "US-08", "US-09", "US-10", "US-11",
-    "US-12", "US-13", "US-14", "US-15", "US-21", "US-22",
+    "US-12", "US-13", "US-14", "US-15", "US-16", "US-21", "US-22",
 ];
 
 /// Una carpeta temporal para lo que guarda un escenario, que se borra al terminar.
@@ -49,6 +49,11 @@ impl CarpetaTemporal {
         ));
         std::fs::create_dir_all(&ruta).expect("se puede crear la carpeta temporal");
         Self(ruta)
+    }
+
+    /// Un archivo dentro de la carpeta, como los que elige el usuario al exportar o importar.
+    pub fn ruta(&self, nombre: &str) -> PathBuf {
+        self.0.join(nombre)
     }
 
     pub fn almacen(&self) -> Almacen {
@@ -101,6 +106,14 @@ pub struct Mundo {
     pub curva: Option<String>,
     /// La carpeta donde el coordinador guarda los ajustes; sin ella no guarda nada.
     pub carpeta: Option<CarpetaTemporal>,
+    /// La carpeta de los archivos que el usuario exporta o importa.
+    pub archivos: Option<CarpetaTemporal>,
+    /// El último archivo preparado para importarlo.
+    pub archivo: Option<PathBuf>,
+    /// Lo que respondió el coordinador al importar.
+    pub resultado_importacion: Option<Result<Vec<String>, ErrorDeImportacion>>,
+    /// Todos los ajustes justo antes de importar.
+    pub ajustes_previos: Option<Ajustes>,
     /// Reloj simulado: un instante de partida y lo que ha avanzado desde entonces.
     inicio: Option<Instant>,
     transcurrido: Duration,

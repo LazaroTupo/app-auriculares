@@ -1,7 +1,11 @@
 //! Pasos de FT-04 · Perfiles.
 
+use std::path::PathBuf;
+
 use cucumber::{given, then, when};
 use g522_core::ajustes::ErrorDePerfil;
+use g522_core::almacen::ErrorDeImportacion;
+use g522_core::monitor::informe_de_importacion;
 use g522_core::settings::{Setting, preset_por_nombre};
 
 use crate::ajustes::{elegir, opciones_esperadas, respuesta_con_exito};
@@ -276,4 +280,161 @@ fn debo_activar_otro(m: &mut Mundo) {
 fn sigue_en_la_lista(m: &mut Mundo, nombre: String) {
     let lista = nombres(m);
     assert!(lista.contains(&nombre), "{lista:?}");
+}
+
+// US-16 · Exportar e importar perfiles
+
+/// La ruta de un archivo de la carpeta donde el usuario exporta e importa.
+fn ruta_de(m: &mut Mundo, nombre: &str) -> PathBuf {
+    m.archivos
+        .get_or_insert_with(CarpetaTemporal::nueva)
+        .ruta(nombre)
+}
+
+/// Deja preparado un archivo para importarlo.
+fn preparar_archivo(m: &mut Mundo, nombre: &str, perfiles: serde_json::Value) {
+    let ruta = ruta_de(m, nombre);
+    let activo = perfiles
+        .as_object()
+        .and_then(|p| p.keys().next().cloned())
+        .unwrap_or_default();
+    let json = serde_json::json!({ "version": 1, "perfil_activo": activo, "perfiles": perfiles });
+    std::fs::write(&ruta, json.to_string()).expect("se puede escribir el archivo");
+    m.archivo = Some(ruta);
+}
+
+fn importar(m: &mut Mundo) {
+    let ruta = m
+        .archivo
+        .clone()
+        .expect("antes hay que preparar un archivo");
+    m.ajustes_previos = Some(m.coordinador().ajustes().clone());
+    m.resultado_importacion = Some(m.coordinador().importar(&ruta));
+}
+
+#[given(regex = r"^existen los perfiles (\S+) y (\S+)$")]
+fn existen_los_perfiles(m: &mut Mundo, uno: String, otro: String) {
+    asegurar_perfil(m, &uno);
+    asegurar_perfil(m, &otro);
+}
+
+#[when(regex = r"^los exporto al archivo (\S+)$")]
+fn los_exporto(m: &mut Mundo, nombre: String) {
+    let ruta = ruta_de(m, &nombre);
+    m.coordinador().exportar(&ruta).expect("se puede exportar");
+    m.archivo = Some(ruta);
+}
+
+#[then("el archivo contiene los dos perfiles con todos sus ajustes")]
+fn el_archivo_contiene_los_perfiles(m: &mut Mundo) {
+    let ruta = m.archivo.clone().expect("antes hay que exportar");
+    let texto = std::fs::read_to_string(&ruta).expect("el archivo existe");
+    let json: serde_json::Value = serde_json::from_str(&texto).expect("el archivo es JSON");
+    let importados = g522_core::almacen::importar(&ruta).expect("el archivo se puede importar");
+    for nombre in nombres(m) {
+        let esperados = m
+            .coordinador()
+            .ajustes()
+            .ajustes_de_perfil(&nombre)
+            .expect("el perfil existe");
+        // Comprobación directa sobre el JSON, independiente de cómo se lee al importar.
+        let sidetone = esperados.iter().find_map(|a| match a {
+            Setting::Sidetone(n) => Some(u64::from(*n)),
+            _ => None,
+        });
+        assert!(sidetone.is_some(), "{nombre}: {esperados:?}");
+        assert_eq!(
+            json["perfiles"][&nombre]["sidetone"].as_u64(),
+            sidetone,
+            "{nombre} en {json}"
+        );
+        let (_, leido) = importados
+            .iter()
+            .find(|(n, _)| *n == nombre)
+            .unwrap_or_else(|| panic!("falta {nombre} en el archivo"));
+        let leidos: Vec<Setting> = leido.valores.values().copied().collect();
+        assert_eq!(leidos, esperados, "{nombre}");
+    }
+}
+
+#[given(regex = r"^tengo un archivo exportado con el perfil (\S+)$")]
+fn archivo_con_un_perfil(m: &mut Mundo, nombre: String) {
+    preparar_archivo(
+        m,
+        "exportado.json",
+        serde_json::json!({ nombre: { "sidetone": 5, "luces": true } }),
+    );
+}
+
+#[when("lo importo")]
+fn lo_importo(m: &mut Mundo) {
+    importar(m);
+}
+
+#[then(regex = r"^(\S+) aparece en la lista de perfiles$")]
+fn aparece_en_la_lista_de_perfiles(m: &mut Mundo, nombre: String) {
+    let lista = nombres(m);
+    assert!(lista.contains(&nombre), "{lista:?}");
+}
+
+#[when(regex = r"^importo un archivo que también trae un perfil (\S+)$")]
+fn importo_uno_repetido(m: &mut Mundo, nombre: String) {
+    preparar_archivo(
+        m,
+        "otro-equipo.json",
+        serde_json::json!({ nombre: { "sidetone": 8, "luces": false } }),
+    );
+    importar(m);
+}
+
+#[then(regex = r"^se añade como (.+)$")]
+fn se_anade_como(m: &mut Mundo, nombre: String) {
+    let resultado = m
+        .resultado_importacion
+        .clone()
+        .expect("antes hay que importar");
+    assert_eq!(resultado, Ok(vec![nombre.clone()]));
+    let ajustes = m.coordinador().ajustes().ajustes_de_perfil(&nombre);
+    assert!(
+        ajustes.is_some_and(|a| a.contains(&Setting::Sidetone(8))),
+        "{nombre} trae los ajustes del archivo"
+    );
+}
+
+#[then(regex = r"^el (\S+) original no cambia$")]
+fn el_original_no_cambia(m: &mut Mundo, nombre: String) {
+    let antes = m
+        .ajustes_previos
+        .as_ref()
+        .and_then(|a| a.ajustes_de_perfil(&nombre));
+    assert!(antes.is_some(), "{nombre} existía antes de importar");
+    assert_eq!(m.coordinador().ajustes().ajustes_de_perfil(&nombre), antes);
+}
+
+#[given(regex = r"^un archivo trae un perfil con el sidetone en (\d+)$")]
+fn archivo_fuera_de_rango(m: &mut Mundo, nivel: u64) {
+    asegurar_perfil(m, "Juegos");
+    // Con un perfil válido al lado, para notar si se importara solo una parte.
+    preparar_archivo(
+        m,
+        "raro.json",
+        serde_json::json!({ "Música": { "sidetone": 4 }, "Llamadas": { "sidetone": nivel } }),
+    );
+}
+
+#[then("veo un aviso de que el archivo no es válido")]
+fn aviso_de_archivo_no_valido(m: &mut Mundo) {
+    let resultado = m
+        .resultado_importacion
+        .clone()
+        .expect("antes hay que importar");
+    assert_eq!(resultado, Err(ErrorDeImportacion::NoEsValido));
+    let aviso = informe_de_importacion(&resultado);
+    assert!(aviso.detalle.contains("no es válido"), "{aviso:?}");
+}
+
+#[then("no se añade ni se cambia ningún perfil")]
+fn no_cambia_ningun_perfil(m: &mut Mundo) {
+    let antes = m.ajustes_previos.clone().expect("antes hay que importar");
+    assert_eq!(m.coordinador().ajustes(), &antes);
 }

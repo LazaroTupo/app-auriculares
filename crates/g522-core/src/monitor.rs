@@ -2,11 +2,12 @@
 //! y, entre consulta y consulta, aplica lo que le pide la ventana (`docs/architecture.md`,
 //! "Monitor de conexión" y "Aplicador").
 
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
 use crate::ajustes::{Ajustes, ErrorDePerfil};
-use crate::almacen::Almacen;
+use crate::almacen::{self, Almacen, ErrorDeImportacion};
 use crate::battery::{Aviso, Avisos, BatteryMonitor, TrayView};
 use crate::connection::{Connection, Lectura};
 use crate::ecualizador::{NombreInvalido, es_parametrico, propia_de};
@@ -55,6 +56,10 @@ pub enum Orden {
         a: String,
     },
     BorrarPerfil(String),
+    /// Exportar todos los perfiles al archivo elegido (FR-32).
+    Exportar(PathBuf),
+    /// Importar los perfiles de un archivo exportado (FR-33).
+    Importar(PathBuf),
 }
 
 /// De dónde llegan las órdenes mientras el coordinador espera a la siguiente consulta.
@@ -99,6 +104,15 @@ pub enum Evento {
     Aviso(Aviso),
     /// Los ajustes cambiaron: la ventana tiene que mostrar esto.
     Ajustes(Box<Ajustes>),
+    /// El resultado de exportar o importar, para mostrarlo en la ventana.
+    Informe(Informe),
+}
+
+/// Lo que la ventana le cuenta al usuario tras exportar o importar.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Informe {
+    pub titulo: String,
+    pub detalle: String,
 }
 
 #[derive(Debug)]
@@ -255,10 +269,28 @@ impl<E: Engine> Monitor<E> {
         self.guardar();
     }
 
-    /// Atiende una orden de la ventana. Los nombres ya llegan comprobados; si entretanto dejaron
-    /// de valer, la orden no hace nada.
-    fn atender(&mut self, orden: Orden) {
+    /// Exporta todos los perfiles a `ruta` (FR-32).
+    pub fn exportar(&self, ruta: &Path) -> std::io::Result<()> {
+        almacen::exportar(&self.ajustes, ruta)
+    }
+
+    /// Importa los perfiles de `ruta` sin tocar los que hay, y los guarda (FR-33, RULE-13). Un
+    /// archivo dañado o con valores fuera de rango no cambia nada.
+    pub fn importar(&mut self, ruta: &Path) -> Result<Vec<String>, ErrorDeImportacion> {
+        let perfiles = almacen::importar(ruta)?;
+        let nombres = self.ajustes.importar_perfiles(perfiles);
+        self.guardar();
+        Ok(nombres)
+    }
+
+    /// Atiende una orden de la ventana y devuelve, si toca, un informe para ella. Los nombres ya
+    /// llegan comprobados; si entretanto dejaron de valer, la orden no hace nada.
+    fn atender(&mut self, orden: Orden) -> Option<Informe> {
         match orden {
+            Orden::Exportar(ruta) => {
+                return Some(informe_de_exportacion(&ruta, &self.exportar(&ruta)));
+            }
+            Orden::Importar(ruta) => return Some(informe_de_importacion(&self.importar(&ruta))),
             Orden::Aplicar(ajuste) => {
                 self.aplicar(ajuste);
             }
@@ -283,6 +315,7 @@ impl<E: Engine> Monitor<E> {
                 let _ = self.crear_perfil(&nombre);
             }
         }
+        None
     }
 
     /// Consulta mientras `seguir` devuelva `true`, y llama a `al_suceder` con cada vista nueva del
@@ -311,10 +344,55 @@ impl<E: Engine> Monitor<E> {
                 al_suceder(Evento::Ajustes(Box::new(self.ajustes.clone())));
             }
             if let Some(orden) = buzon.esperar(paso.espera) {
-                self.atender(orden);
+                if let Some(informe) = self.atender(orden) {
+                    al_suceder(Evento::Informe(informe));
+                }
                 al_suceder(Evento::Ajustes(Box::new(self.ajustes.clone())));
             }
         }
+    }
+}
+
+/// Lo que ve el usuario tras exportar (FR-32).
+pub fn informe_de_exportacion(ruta: &Path, resultado: &std::io::Result<()>) -> Informe {
+    match resultado {
+        Ok(()) => Informe {
+            titulo: "Perfiles exportados".into(),
+            detalle: format!("Se guardaron en {}.", ruta.display()),
+        },
+        Err(error) => Informe {
+            titulo: "No se pudieron exportar los perfiles".into(),
+            detalle: format!("No se puede escribir {}: {error}", ruta.display()),
+        },
+    }
+}
+
+/// Lo que ve el usuario tras importar (FR-33).
+pub fn informe_de_importacion(resultado: &Result<Vec<String>, ErrorDeImportacion>) -> Informe {
+    let (titulo, detalle) = match resultado {
+        Err(error) => ("No se pudieron importar los perfiles", error.to_string()),
+        Ok(nombres) => match nombres.as_slice() {
+            [] => (
+                "No se importó ningún perfil",
+                "El archivo no trae ningún perfil.".into(),
+            ),
+            [nombre] => (
+                "Perfiles importados",
+                format!("Se importó el perfil {nombre}."),
+            ),
+            varios => (
+                "Perfiles importados",
+                format!(
+                    "Se importaron {} perfiles: {}.",
+                    varios.len(),
+                    varios.join(", ")
+                ),
+            ),
+        },
+    };
+    Informe {
+        titulo: titulo.into(),
+        detalle,
     }
 }
 
@@ -621,6 +699,113 @@ mod tests {
         assert!(ultima.windows(2).any(|w| w == ["-s", "28"]), "{ultima:?}");
         assert!(ultima.windows(2).any(|w| w == ["-p", "4"]), "{ultima:?}");
         assert_eq!(m.ajustes().perfil_activo(), Some("Películas"));
+    }
+
+    fn archivo_con(carpeta: &Carpeta, nombre: &str, json: serde_json::Value) -> std::path::PathBuf {
+        let ruta = carpeta.0.join(nombre);
+        std::fs::write(&ruta, json.to_string()).unwrap();
+        ruta
+    }
+
+    #[test]
+    fn importar_anade_los_perfiles_y_los_guarda() {
+        let carpeta = Carpeta::nueva();
+        let ruta = archivo_con(
+            &carpeta,
+            "exportado.json",
+            serde_json::json!({
+                "version": 1,
+                "perfil_activo": "Llamadas",
+                "perfiles": { "Llamadas": { "sidetone": 5, "luces": true } }
+            }),
+        );
+        let mut m = monitor(FakeRunner::default()).con_almacen(carpeta.almacen());
+        m.crear_perfil("Juegos").unwrap();
+        assert_eq!(m.importar(&ruta), Ok(vec!["Llamadas".to_string()]));
+        assert_eq!(m.ajustes().perfil_activo(), Some("Juegos"));
+        assert_eq!(
+            carpeta.almacen().cargar().nombres_de_perfiles(),
+            ["Juegos", "Llamadas"]
+        );
+    }
+
+    #[test]
+    fn importar_un_archivo_no_valido_no_cambia_nada() {
+        let carpeta = Carpeta::nueva();
+        let ruta = archivo_con(
+            &carpeta,
+            "raro.json",
+            serde_json::json!({
+                "version": 1,
+                "perfil_activo": "Llamadas",
+                "perfiles": { "Llamadas": { "sidetone": 200 } }
+            }),
+        );
+        let mut m = monitor(FakeRunner::default()).con_almacen(carpeta.almacen());
+        m.crear_perfil("Juegos").unwrap();
+        let antes = m.ajustes().clone();
+        assert_eq!(m.importar(&ruta), Err(ErrorDeImportacion::NoEsValido));
+        assert_eq!(m.ajustes(), &antes);
+    }
+
+    fn informe(titulo: &str, detalle: &str) -> Informe {
+        Informe {
+            titulo: titulo.into(),
+            detalle: detalle.into(),
+        }
+    }
+
+    #[test]
+    fn el_informe_de_importar_dice_lo_que_paso() {
+        assert_eq!(
+            informe_de_importacion(&Ok(vec!["Llamadas".into()])),
+            informe("Perfiles importados", "Se importó el perfil Llamadas.")
+        );
+        assert_eq!(
+            informe_de_importacion(&Ok(vec!["Cine".into(), "Juegos (2)".into()])),
+            informe(
+                "Perfiles importados",
+                "Se importaron 2 perfiles: Cine, Juegos (2)."
+            )
+        );
+        assert_eq!(
+            informe_de_importacion(&Ok(vec![])),
+            informe(
+                "No se importó ningún perfil",
+                "El archivo no trae ningún perfil."
+            )
+        );
+        let no_valido = informe_de_importacion(&Err(ErrorDeImportacion::NoEsValido));
+        assert_eq!(no_valido.titulo, "No se pudieron importar los perfiles");
+        assert!(no_valido.detalle.contains("no es válido"), "{no_valido:?}");
+    }
+
+    #[test]
+    fn el_informe_de_exportar_dice_donde_quedo() {
+        let ruta = Path::new("/home/yo/perfiles-g522.json");
+        assert_eq!(
+            informe_de_exportacion(ruta, &Ok(())),
+            informe(
+                "Perfiles exportados",
+                "Se guardaron en /home/yo/perfiles-g522.json."
+            )
+        );
+        let fallo = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+        let informe = informe_de_exportacion(ruta, &Err(fallo));
+        assert_eq!(informe.titulo, "No se pudieron exportar los perfiles");
+    }
+
+    #[test]
+    fn run_manda_a_la_ventana_el_informe_de_importar() {
+        let falso = FakeRunner::json(&con_bateria_al(47));
+        let orden = Orden::Importar("/no/existe.json".into());
+        let (eventos, _) = una_vuelta(falso, vec![orden]);
+        assert!(
+            eventos
+                .iter()
+                .any(|e| matches!(e, Evento::Informe(i) if i.detalle.contains("No se puede leer"))),
+            "{eventos:?}"
+        );
     }
 
     #[test]

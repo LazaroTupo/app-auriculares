@@ -16,7 +16,7 @@ use std::sync::mpsc::{self, Receiver};
 use g522_core::ajustes::Ajustes;
 use g522_core::almacen::Almacen;
 use g522_core::engine::{Device, HeadsetControlEngine, ProcessRunner};
-use g522_core::monitor::{Evento, Monitor, Orden, SystemClock};
+use g522_core::monitor::{Evento, Informe, Monitor, Orden, SystemClock};
 use gtk::glib;
 use gtk::prelude::*;
 use ksni::blocking::{Handle, TrayMethods};
@@ -24,6 +24,14 @@ use ksni::blocking::{Handle, TrayMethods};
 use tray::Bandeja;
 
 const APP_ID: &str = "io.github.LazaroTupo.G522Control";
+
+/// Lo que el coordinador manda a la ventana.
+enum ALaVentana {
+    /// Los ajustes cambiaron.
+    Ajustes(Box<Ajustes>),
+    /// El resultado de exportar o importar.
+    Informe(Informe),
+}
 
 /// El coordinador vive en su propio hilo y es el único que llama a headsetcontrol, así que las
 /// llamadas nunca se solapan. Actualiza el icono y muestra los avisos directamente: la bandeja
@@ -33,7 +41,7 @@ const APP_ID: &str = "io.github.LazaroTupo.G522Control";
 fn arrancar_coordinador(
     bandeja: Handle<Bandeja>,
     buzon: Receiver<Orden>,
-    a_la_ventana: async_channel::Sender<Ajustes>,
+    a_la_ventana: async_channel::Sender<ALaVentana>,
 ) {
     let motor = HeadsetControlEngine::new(ProcessRunner::headsetcontrol(), Device::from_env());
     // Los ajustes se guardan en las carpetas XDG del usuario (FR-25). Sin carpeta personal, la
@@ -62,7 +70,10 @@ fn arrancar_coordinador(
                             b.perfiles = perfiles;
                             b.activo = activo;
                         });
-                        let _ = a_la_ventana.send_blocking(*ajustes);
+                        let _ = a_la_ventana.send_blocking(ALaVentana::Ajustes(ajustes));
+                    }
+                    Evento::Informe(informe) => {
+                        let _ = a_la_ventana.send_blocking(ALaVentana::Informe(informe));
                     }
                 },
                 || !bandeja.is_closed(),
@@ -106,8 +117,11 @@ fn main() -> glib::ExitCode {
         glib::spawn_future_local({
             let ventana = ventana.clone();
             async move {
-                while let Ok(ajustes) = ajustes_nuevos.recv().await {
-                    ventana.recibir(ajustes);
+                while let Ok(mensaje) = ajustes_nuevos.recv().await {
+                    match mensaje {
+                        ALaVentana::Ajustes(ajustes) => ventana.recibir(*ajustes),
+                        ALaVentana::Informe(informe) => ventana.informar(&informe),
+                    }
                 }
             }
         });

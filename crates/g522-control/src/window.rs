@@ -11,7 +11,7 @@ use g522_core::ajustes::{Ajustes, Estado};
 use g522_core::ecualizador::{
     self, BANDAS, Opcion, con_banda, curva_de, es_parametrico, filtros_de, nombre_de_banda,
 };
-use g522_core::monitor::Orden;
+use g522_core::monitor::{Informe, Orden};
 use g522_core::parametrico::Parametrico;
 use g522_core::settings::{Clave, Setting};
 use gtk::prelude::*;
@@ -54,6 +54,25 @@ fn texto_sin_eleccion(desplegable: &gtk::DropDown, texto: &str) {
             pendientes.push(h);
         }
     }
+}
+
+/// Una entrada del menú de perfiles: su texto y lo que hace.
+type AccionDelMenu = (&'static str, fn(&Rc<Ventana>));
+
+/// El diálogo de archivos para exportar o importar perfiles, que muestra los JSON.
+fn dialogo_de_perfiles(titulo: &str, aceptar: &str) -> gtk::FileDialog {
+    let filtro = gtk::FileFilter::new();
+    filtro.set_name(Some("Perfiles de G522 Control (JSON)"));
+    filtro.add_suffix("json");
+    let filtros = gio::ListStore::new::<gtk::FileFilter>();
+    filtros.append(&filtro);
+    gtk::FileDialog::builder()
+        .title(titulo)
+        .accept_label(aceptar)
+        .modal(true)
+        .filters(&filtros)
+        .default_filter(&filtro)
+        .build()
 }
 
 /// Un diálogo que pide un nombre. `validar` devuelve el nombre limpio o el texto del error, que se
@@ -617,6 +636,57 @@ impl Ventana {
         });
     }
 
+    /// Pide dónde guardar el archivo y exporta todos los perfiles (FR-32).
+    fn exportar_perfiles(self: &Rc<Self>) {
+        let Some(padre) = self.ventana_gtk() else {
+            return;
+        };
+        let dialogo = dialogo_de_perfiles("Exportar perfiles", "Exportar");
+        dialogo.set_initial_name(Some("perfiles-g522.json"));
+        let debil = Rc::downgrade(self);
+        dialogo.save(Some(&padre), gio::Cancellable::NONE, move |elegido| {
+            if let (Ok(archivo), Some(v)) = (elegido, debil.upgrade())
+                && let Some(ruta) = archivo.path()
+            {
+                v.enviar(Orden::Exportar(ruta));
+            }
+        });
+    }
+
+    /// Pide un archivo exportado e importa sus perfiles (FR-33).
+    fn importar_perfiles(self: &Rc<Self>) {
+        let Some(padre) = self.ventana_gtk() else {
+            return;
+        };
+        let debil = Rc::downgrade(self);
+        dialogo_de_perfiles("Importar perfiles", "Importar").open(
+            Some(&padre),
+            gio::Cancellable::NONE,
+            move |elegido| {
+                if let (Ok(archivo), Some(v)) = (elegido, debil.upgrade())
+                    && let Some(ruta) = archivo.path()
+                {
+                    v.enviar(Orden::Importar(ruta));
+                }
+            },
+        );
+    }
+
+    /// Muestra el resultado de exportar o importar, por ejemplo que el archivo no es válido.
+    pub fn informar(&self, informe: &Informe) {
+        let Some(padre) = self.ventana_gtk() else {
+            eprintln!("{}: {}", informe.titulo, informe.detalle);
+            return;
+        };
+        gtk::AlertDialog::builder()
+            .modal(true)
+            .message(informe.titulo.as_str())
+            .detail(informe.detalle.as_str())
+            .buttons(["Aceptar"])
+            .build()
+            .show(Some(&padre));
+    }
+
     /// Pide el nombre nuevo del perfil activo (FR-27).
     fn renombrar_perfil(self: &Rc<Self>) {
         let actual = self.ajustes.borrow().perfil_activo().map(str::to_owned);
@@ -687,26 +757,35 @@ impl Ventana {
         caja.append(&lista);
         caja.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
         let popover = gtk::Popover::new();
-        for (texto, accion) in [
-            (
-                "Guardar como perfil nuevo…",
-                Ventana::guardar_perfil as fn(&Rc<Ventana>),
-            ),
-            ("Renombrar perfil…", Ventana::renombrar_perfil),
-        ] {
-            let boton = gtk::Button::with_label(texto);
-            boton.add_css_class("flat");
-            if let Some(l) = boton.child().and_downcast::<gtk::Label>() {
-                l.set_xalign(0.0);
+        let grupos: [[AccionDelMenu; 2]; 2] = [
+            [
+                ("Guardar como perfil nuevo…", Ventana::guardar_perfil),
+                ("Renombrar perfil…", Ventana::renombrar_perfil),
+            ],
+            [
+                ("Exportar perfiles…", Ventana::exportar_perfiles),
+                ("Importar perfiles…", Ventana::importar_perfiles),
+            ],
+        ];
+        for (i, grupo) in grupos.into_iter().enumerate() {
+            if i > 0 {
+                caja.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
             }
-            let (debil, p) = (Rc::downgrade(self), popover.clone());
-            boton.connect_clicked(move |_| {
-                p.popdown();
-                if let Some(v) = debil.upgrade() {
-                    accion(&v);
+            for (texto, accion) in grupo {
+                let boton = gtk::Button::with_label(texto);
+                boton.add_css_class("flat");
+                if let Some(l) = boton.child().and_downcast::<gtk::Label>() {
+                    l.set_xalign(0.0);
                 }
-            });
-            caja.append(&boton);
+                let (debil, p) = (Rc::downgrade(self), popover.clone());
+                boton.connect_clicked(move |_| {
+                    p.popdown();
+                    if let Some(v) = debil.upgrade() {
+                        accion(&v);
+                    }
+                });
+                caja.append(&boton);
+            }
         }
         popover.set_child(Some(&caja));
         let menu = gtk::MenuButton::new();
