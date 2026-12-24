@@ -7,7 +7,7 @@ use std::rc::{Rc, Weak};
 use std::sync::mpsc::Sender;
 use std::time::Duration;
 
-use g522_core::ajustes::Ajustes;
+use g522_core::ajustes::{Ajustes, Estado};
 use g522_core::ecualizador::{self, BANDAS, Opcion, con_banda, curva_de, nombre_de_banda};
 use g522_core::monitor::Orden;
 use g522_core::settings::{Clave, Setting};
@@ -111,6 +111,40 @@ fn pedir_nombre(
     dialogo.present();
 }
 
+/// Un control que se arrastra: se envía al soltar el ratón, o tras una pausa con el teclado o la
+/// rueda (RULE-06). Cada control lleva el suyo, para que mover uno no cancele el envío de otro.
+#[derive(Default)]
+struct Deslizador {
+    arrastrando: Cell<bool>,
+    pausa: RefCell<Option<glib::SourceId>>,
+}
+
+impl Deslizador {
+    /// El usuario lo está moviendo, o falta enviar lo último que movió.
+    fn ocupado(&self) -> bool {
+        self.arrastrando.get() || self.pausa.borrow().is_some()
+    }
+
+    fn cancelar_pausa(&self) {
+        if let Some(pausa) = self.pausa.borrow_mut().take() {
+            pausa.remove();
+        }
+    }
+}
+
+/// Cuál es el deslizador de un control, y cómo se envía su valor.
+type CualDeslizador = fn(&Controles) -> &Deslizador;
+type Enviar = fn(&Ventana);
+
+/// La etiqueta discreta con el estado de un ajuste, alineada a la derecha.
+fn etiqueta_de_estado() -> gtk::Label {
+    let etiqueta = gtk::Label::new(None);
+    etiqueta.add_css_class("dim-label");
+    etiqueta.set_width_chars(12);
+    etiqueta.set_xalign(1.0);
+    etiqueta
+}
+
 /// Los controles de la ventana, que existen desde que se abre por primera vez.
 struct Controles {
     ventana: gtk::ApplicationWindow,
@@ -123,10 +157,10 @@ struct Controles {
     valores: Vec<gtk::Label>,
     /// Mientras se pinta el estado que manda el coordinador, los cambios no son del usuario.
     pintando: Cell<bool>,
-    /// Se está arrastrando una banda con el ratón: se enviará al soltar.
-    arrastrando: Cell<bool>,
-    /// El envío pendiente tras mover una banda con el teclado.
-    pausa: RefCell<Option<glib::SourceId>>,
+    bandas: Deslizador,
+    sidetone: gtk::Scale,
+    estado_sidetone: gtk::Label,
+    arrastre_sidetone: Deslizador,
 }
 
 /// La ventana y lo último que se sabe de los ajustes, para pintarla al abrirla.
@@ -184,12 +218,19 @@ impl Ventana {
         c.eq.set_model(Some(&gtk::StringList::new(&textos)));
         c.eq.set_selected(fila_elegida(elegida));
         // Si el usuario está moviendo una banda, no se le cambian las barras bajo el ratón.
-        if !c.arrastrando.get() && c.pausa.borrow().is_none() {
+        if !c.bandas.ocupado() {
             let curva = curva_de(valor);
             for ((escala, etiqueta), db) in c.escalas.iter().zip(&c.valores).zip(curva) {
                 escala.set_value(f64::from(db));
                 etiqueta.set_text(&texto_db(db));
             }
+        }
+        if !c.arrastre_sidetone.ocupado() {
+            let nivel = match ajustes.valor(Clave::Sidetone) {
+                Some(Setting::Sidetone(nivel)) => nivel,
+                _ => 0,
+            };
+            c.sidetone.set_value(f64::from(nivel));
         }
         c.pintando.set(false);
 
@@ -200,6 +241,8 @@ impl Ventana {
         *c.opciones.borrow_mut() = lista;
         c.estado_eq
             .set_text(ajustes.estado(Clave::Ecualizador).texto());
+        c.estado_sidetone
+            .set_text(ajustes.estado(Clave::Sidetone).texto());
     }
 
     /// El usuario eligió una fila del desplegable.
@@ -246,26 +289,43 @@ impl Ventana {
         self.enviar(Orden::Aplicar(Setting::EqualizerCurve(curva)));
     }
 
-    /// Tras un cambio con el teclado o la rueda, envía la curva cuando se deja de tocar.
-    fn programar_envio(self: &Rc<Self>) {
+    /// Envía el nivel de sidetone, si cambió (FR-18).
+    fn enviar_sidetone(&self) {
         let controles = self.controles.borrow();
         let Some(c) = controles.as_ref() else {
             return;
         };
-        if let Some(anterior) = c.pausa.borrow_mut().take() {
-            anterior.remove();
+        let nivel = c.sidetone.value().round().clamp(0.0, 9.0) as u8;
+        {
+            let ajustes = self.ajustes.borrow();
+            if ajustes.valor(Clave::Sidetone) == Some(Setting::Sidetone(nivel))
+                && ajustes.estado(Clave::Sidetone) == Estado::Aplicado
+            {
+                return;
+            }
         }
+        c.estado_sidetone.set_text("Aplicando…");
+        self.enviar(Orden::Aplicar(Setting::Sidetone(nivel)));
+    }
+
+    /// Tras un cambio con el teclado o la rueda, envía el valor cuando se deja de tocar.
+    fn programar_envio(self: &Rc<Self>, cual: CualDeslizador, enviar: Enviar) {
+        let controles = self.controles.borrow();
+        let Some(c) = controles.as_ref() else {
+            return;
+        };
+        cual(c).cancelar_pausa();
         let debil = Rc::downgrade(self);
         let id = glib::timeout_add_local_once(PAUSA_TECLADO, move || {
             let Some(v) = debil.upgrade() else {
                 return;
             };
             if let Some(c) = v.controles.borrow().as_ref() {
-                c.pausa.borrow_mut().take();
+                cual(c).pausa.borrow_mut().take();
             }
-            v.enviar_bandas();
+            enviar(&v);
         });
-        *c.pausa.borrow_mut() = Some(id);
+        *cual(c).pausa.borrow_mut() = Some(id);
     }
 
     /// El nombre de la curva propia elegida en el desplegable, si lo es.
@@ -380,10 +440,7 @@ impl Ventana {
         etiqueta.set_mnemonic_widget(Some(&eq));
         let guardar = gtk::Button::with_mnemonic("_Guardar curva…");
         let menu_curva = self.menu_de_curva();
-        let estado_eq = gtk::Label::new(None);
-        estado_eq.add_css_class("dim-label");
-        estado_eq.set_width_chars(12);
-        estado_eq.set_xalign(1.0);
+        let estado_eq = etiqueta_de_estado();
         fila.append(&etiqueta);
         fila.append(&eq);
         fila.append(&guardar);
@@ -415,7 +472,15 @@ impl Ventana {
                 "Banda de {}",
                 nombre_de_banda(i)
             ))]);
-            self.vigilar_banda(&escala, i);
+            self.vigilar(
+                &escala,
+                |c| &c.bandas,
+                move |c, valor| {
+                    let db = con_banda([0.0; 10], i, valor as f32)[i];
+                    c.valores[i].set_text(&texto_db(db));
+                },
+                Ventana::enviar_bandas,
+            );
             columna.append(&valor);
             columna.append(&escala);
             columna.append(&gtk::Label::new(Some(rotulo)));
@@ -427,6 +492,39 @@ impl Ventana {
         let hz = gtk::Label::new(Some("Hz · de −6 a +6 dB"));
         hz.add_css_class("dim-label");
         caja.append(&hz);
+
+        // Micrófono: el sidetone en los 10 niveles que guardan los auriculares (FR-18).
+        caja.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        let microfono = gtk::Label::new(None);
+        microfono.set_markup("<b>Micrófono</b>");
+        microfono.set_xalign(0.0);
+        caja.append(&microfono);
+        let fila_sidetone = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        let etiqueta_sidetone = gtk::Label::with_mnemonic("_Sidetone (te oyes al hablar)");
+        etiqueta_sidetone.set_xalign(0.0);
+        etiqueta_sidetone.set_hexpand(true);
+        let sidetone = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 9.0, 1.0);
+        sidetone.set_increments(1.0, 1.0);
+        sidetone.set_round_digits(0);
+        sidetone.set_digits(0);
+        sidetone.set_draw_value(true);
+        sidetone.set_value_pos(gtk::PositionType::Right);
+        sidetone.set_width_request(200);
+        for nivel in 0..=9 {
+            sidetone.add_mark(f64::from(nivel), gtk::PositionType::Bottom, None);
+        }
+        etiqueta_sidetone.set_mnemonic_widget(Some(&sidetone));
+        self.vigilar(
+            &sidetone,
+            |c| &c.arrastre_sidetone,
+            |_, _| {},
+            Ventana::enviar_sidetone,
+        );
+        let estado_sidetone = etiqueta_de_estado();
+        fila_sidetone.append(&etiqueta_sidetone);
+        fila_sidetone.append(&sidetone);
+        fila_sidetone.append(&estado_sidetone);
+        caja.append(&fila_sidetone);
 
         let debil = Rc::downgrade(self);
         eq.connect_selected_notify(move |desplegable| {
@@ -451,8 +549,10 @@ impl Ventana {
             escalas,
             valores,
             pintando: Cell::new(false),
-            arrastrando: Cell::new(false),
-            pausa: RefCell::default(),
+            bandas: Deslizador::default(),
+            sidetone,
+            estado_sidetone,
+            arrastre_sidetone: Deslizador::default(),
         }
     }
 
@@ -493,9 +593,15 @@ impl Ventana {
         menu
     }
 
-    /// Mueve el valor de una banda y decide cuándo enviarla: al soltar el ratón, o tras una pausa
-    /// con el teclado o la rueda (RULE-06).
-    fn vigilar_banda(self: &Rc<Self>, escala: &gtk::Scale, banda: usize) {
+    /// Vigila un control que se arrastra: `al_mover` refleja el valor mientras cambia, y `enviar`
+    /// lo manda al soltar el ratón o tras una pausa con el teclado o la rueda (RULE-06).
+    fn vigilar(
+        self: &Rc<Self>,
+        escala: &gtk::Scale,
+        cual: CualDeslizador,
+        al_mover: impl Fn(&Controles, f64) + 'static,
+        enviar: Enviar,
+    ) {
         let debil = Rc::downgrade(self);
         escala.connect_value_changed(move |escala| {
             let Some(v) = debil.upgrade() else {
@@ -509,12 +615,11 @@ impl Ventana {
                 if c.pintando.get() {
                     return;
                 }
-                let db = con_banda([0.0; 10], banda, escala.value() as f32)[banda];
-                c.valores[banda].set_text(&texto_db(db));
-                c.arrastrando.get()
+                al_mover(c, escala.value());
+                cual(c).arrastrando.get()
             };
             if !arrastrando {
-                v.programar_envio();
+                v.programar_envio(cual, enviar);
             }
         });
 
@@ -526,19 +631,18 @@ impl Ventana {
                 match evento.event_type() {
                     gdk::EventType::ButtonPress | gdk::EventType::TouchBegin => {
                         if let Some(c) = v.controles.borrow().as_ref() {
-                            c.arrastrando.set(true);
-                            if let Some(pausa) = c.pausa.borrow_mut().take() {
-                                pausa.remove();
-                            }
+                            let deslizador = cual(c);
+                            deslizador.arrastrando.set(true);
+                            deslizador.cancelar_pausa();
                         }
                     }
                     gdk::EventType::ButtonRelease
                     | gdk::EventType::TouchEnd
                     | gdk::EventType::TouchCancel => {
                         if let Some(c) = v.controles.borrow().as_ref() {
-                            c.arrastrando.set(false);
+                            cual(c).arrastrando.set(false);
                         }
-                        v.enviar_bandas();
+                        enviar(&v);
                     }
                     _ => {}
                 }

@@ -64,6 +64,21 @@ impl Ajustes {
         }
     }
 
+    /// Anota un valor leído de los auriculares (el sidetone, FR-19): es lo que tienen, así que
+    /// queda aplicado. No pisa un cambio pendiente del usuario (RULE-08); si coincide con él, lo
+    /// confirma. Devuelve si cambió algo.
+    pub fn leido(&mut self, ajuste: Setting) -> bool {
+        let clave = ajuste.clave();
+        match self.valores.get(&clave) {
+            Some((valor, Estado::Pendiente)) if *valor != ajuste => false,
+            Some((valor, Estado::Aplicado)) if *valor == ajuste => false,
+            _ => {
+                self.valores.insert(clave, (ajuste, Estado::Aplicado));
+                true
+            }
+        }
+    }
+
     pub fn valor(&self, clave: Clave) -> Option<Setting> {
         self.valores.get(&clave).map(|(valor, _)| *valor)
     }
@@ -139,6 +154,43 @@ mod tests {
         ajustes.elegir(Setting::EqualizerPreset(3));
         ajustes.registrar(&[resultado(Setting::EqualizerPreset(1), true)]);
         assert_eq!(ajustes.estado(Clave::Ecualizador), Estado::Pendiente);
+    }
+
+    #[test]
+    fn lo_leido_de_los_auriculares_queda_aplicado() {
+        let mut ajustes = Ajustes::default();
+        assert!(ajustes.leido(Setting::Sidetone(3)));
+        assert_eq!(ajustes.valor(Clave::Sidetone), Some(Setting::Sidetone(3)));
+        assert_eq!(ajustes.estado(Clave::Sidetone), Estado::Aplicado);
+        assert!(
+            !ajustes.leido(Setting::Sidetone(3)),
+            "leer lo mismo no cambia nada"
+        );
+    }
+
+    #[test]
+    fn lo_leido_no_pisa_un_cambio_pendiente() {
+        let mut ajustes = Ajustes::default();
+        ajustes.elegir(Setting::Sidetone(5));
+        assert!(!ajustes.leido(Setting::Sidetone(3)));
+        assert_eq!(ajustes.valor(Clave::Sidetone), Some(Setting::Sidetone(5)));
+        assert_eq!(ajustes.estado(Clave::Sidetone), Estado::Pendiente);
+    }
+
+    #[test]
+    fn lo_leido_confirma_un_cambio_pendiente_que_coincide() {
+        let mut ajustes = Ajustes::default();
+        ajustes.elegir(Setting::Sidetone(5));
+        assert!(ajustes.leido(Setting::Sidetone(5)));
+        assert_eq!(ajustes.estado(Clave::Sidetone), Estado::Aplicado);
+    }
+
+    #[test]
+    fn lo_leido_corrige_un_valor_cambiado_fuera_de_la_aplicacion() {
+        let mut ajustes = Ajustes::default();
+        ajustes.leido(Setting::Sidetone(3));
+        assert!(ajustes.leido(Setting::Sidetone(6)));
+        assert_eq!(ajustes.valor(Clave::Sidetone), Some(Setting::Sidetone(6)));
     }
 
     #[test]

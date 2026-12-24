@@ -6,7 +6,7 @@ use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::connection::Connection;
+use crate::connection::{Connection, Lectura};
 use crate::report::Report;
 use crate::settings::Setting;
 
@@ -142,6 +142,14 @@ pub trait Engine {
     /// Consulta si los G522 están conectados, apagados o sin receptor (FR-05).
     fn connection(&self) -> Result<Connection, EngineError>;
 
+    /// Consulta la conexión y lo que se puede leer de los auriculares (el sidetone, FR-19).
+    fn leer(&self) -> Result<Lectura, EngineError> {
+        self.connection().map(|conexion| Lectura {
+            conexion,
+            sidetone: None,
+        })
+    }
+
     /// Envía los ajustes en una sola llamada y dice cuáles se aplicaron (RULE-01).
     fn apply(&self, settings: &[Setting]) -> Result<Vec<Outcome>, EngineError>;
 }
@@ -150,6 +158,10 @@ impl<R: Runner> Engine for HeadsetControlEngine<R> {
     fn connection(&self) -> Result<Connection, EngineError> {
         self.query()
             .map(|informe| Connection::from_report(&informe))
+    }
+
+    fn leer(&self) -> Result<Lectura, EngineError> {
+        self.query().map(|informe| Lectura::from_report(&informe))
     }
 
     fn apply(&self, settings: &[Setting]) -> Result<Vec<Outcome>, EngineError> {

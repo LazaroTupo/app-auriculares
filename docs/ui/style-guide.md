@@ -62,7 +62,7 @@ La fuente es la del escritorio, que Cinnamon fija en la configuración de GTK (e
   1. Ecualizador;
   2. Micrófono;
   3. Energía, luces y voz.
-- **Fila de ajuste:** la etiqueta a la izquierda, que ocupa el espacio libre; luego el control; y a la derecha una columna de estado de 12 caracteres, alineada a la derecha. Las escalas horizontales miden 200 px.
+- **Fila de ajuste:** la etiqueta a la izquierda, que ocupa el espacio libre; luego el control; y a la derecha una columna de estado de 12 caracteres, alineada a la derecha. Las escalas horizontales miden 200 px, con una marca por nivel y el número del nivel a su derecha (por ejemplo, el sidetone de 0 a 9).
 - **Ecualizador:**
   - en la cabecera, el título y el selector de modo ("10 bandas" | "Paramétrico");
   - debajo, la fila "Preset o curva" con su desplegable, "Guardar curva…", un botón de menú con el icono `view-more-symbolic` ("Renombrar curva…" y "Borrar curva", activo solo con una curva propia elegida) y el estado;

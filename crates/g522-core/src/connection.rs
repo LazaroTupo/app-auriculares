@@ -37,6 +37,29 @@ impl Connection {
     }
 }
 
+/// Lo que trae cada consulta: la conexión y, si los auriculares lo informan, su paso de sidetone
+/// (0–9), que es el único ajuste que se puede leer (FR-19).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Lectura {
+    pub conexion: Connection,
+    pub sidetone: Option<u8>,
+}
+
+impl Lectura {
+    pub fn from_report(report: &Report) -> Self {
+        let sidetone = report
+            .devices
+            .first()
+            .and_then(|dispositivo| dispositivo.sidetone.as_ref())
+            .and_then(|s| u8::try_from(s.device_level).ok())
+            .filter(|paso| *paso <= 9);
+        Self {
+            conexion: Connection::from_report(report),
+            sidetone,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -83,5 +106,35 @@ mod tests {
     #[test]
     fn sin_dispositivos_no_hay_receptor() {
         assert_eq!(conexion("sin-receptor"), Connection::NoReceiver);
+    }
+
+    fn lectura(json: &str) -> Lectura {
+        Lectura::from_report(&Report::parse(json).unwrap())
+    }
+
+    #[test]
+    fn encendidos_se_lee_el_paso_de_sidetone() {
+        let l = lectura(&muestra("g522-success-battery_available"));
+        assert!(matches!(l.conexion, Connection::Connected(_)));
+        assert_eq!(l.sidetone, Some(7));
+    }
+
+    #[test]
+    fn apagados_o_sin_receptor_no_hay_sidetone() {
+        assert_eq!(
+            lectura(&muestra("g522-partial-battery_unavailable")).sidetone,
+            None
+        );
+        assert_eq!(lectura(&muestra("sin-receptor")).sidetone, None);
+    }
+
+    #[test]
+    fn un_paso_de_sidetone_fuera_de_0_a_9_no_se_toma() {
+        let json = muestra("g522-success-battery_available").replacen(
+            "\"device_level\": 7",
+            "\"device_level\": 12",
+            1,
+        );
+        assert_eq!(lectura(&json).sidetone, None);
     }
 }

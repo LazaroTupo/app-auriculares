@@ -23,8 +23,8 @@ fn elijo_el_preset(m: &mut Mundo, nombre: String) {
     m.aplicar(Setting::EqualizerPreset(preset));
 }
 
-#[then("headsetcontrol recibe el preset correspondiente")]
-fn recibe_el_preset(m: &mut Mundo) {
+#[then(regex = r"^headsetcontrol recibe el (?:preset|sidetone) correspondiente$")]
+fn recibe_lo_elegido(m: &mut Mundo) {
     let elegido = m.elegido.expect("antes hay que elegir algo");
     let llamadas = m.falso.llamadas();
     let ultima = llamadas.last().expect("headsetcontrol no recibió nada");
@@ -150,4 +150,60 @@ fn deja_de_aparecer(m: &mut Mundo) {
     let nombre = m.curva.clone().expect("antes hay que nombrar una curva");
     let nombres = m.coordinador().ajustes().curvas().nombres().join(", ");
     assert!(!nombres.split(", ").any(|n| n == nombre), "{nombres}");
+}
+
+// US-10 · Ajustar el sidetone
+
+/// Una consulta real de los G522 conectados, con el sidetone en el paso `paso` (0–9).
+fn consulta_con_sidetone(paso: u8) -> String {
+    muestra("g522-success-battery_available").replacen(
+        "\"device_level\": 7",
+        &format!("\"device_level\": {paso}"),
+        1,
+    )
+}
+
+#[given("los G522 están conectados con el sidetone apagado")]
+fn conectados_sin_sidetone(m: &mut Mundo) {
+    m.falso.responder_json(&consulta_con_sidetone(0), true);
+    m.consultar_bateria();
+}
+
+#[when(regex = r"^elijo el nivel (\d) de 9$")]
+fn elijo_el_nivel(m: &mut Mundo, nivel: u8) {
+    // Lo que responden los G522 reales al recibir el sidetone.
+    m.falso
+        .responder_json(&muestra("g522-sidetone-aplicar"), true);
+    m.aplicar(Setting::Sidetone(nivel));
+}
+
+#[then(regex = r"^el sidetone se muestra aplicado en el nivel (\d)$")]
+fn sidetone_aplicado(m: &mut Mundo, nivel: u8) {
+    let ajustes = m.coordinador().ajustes();
+    assert_eq!(
+        ajustes.valor(Clave::Sidetone),
+        Some(Setting::Sidetone(nivel))
+    );
+    assert_eq!(ajustes.estado(Clave::Sidetone), Estado::Aplicado);
+}
+
+#[given(regex = r"^el sidetone de los G522 está en el nivel (\d)$")]
+fn sidetone_en_el_nivel(m: &mut Mundo, nivel: u8) {
+    m.falso.responder_json(&consulta_con_sidetone(nivel), true);
+}
+
+#[when("abro la ventana de ajustes con los auriculares conectados")]
+fn abro_la_ventana(m: &mut Mundo) {
+    // La ventana muestra lo que el coordinador apuntó en su última consulta.
+    m.consultar_bateria();
+}
+
+#[then(regex = r"^el sidetone se muestra en el nivel (\d), leído de los auriculares$")]
+fn sidetone_leido(m: &mut Mundo, nivel: u8) {
+    let ajustes = m.coordinador().ajustes();
+    assert_eq!(
+        ajustes.valor(Clave::Sidetone),
+        Some(Setting::Sidetone(nivel))
+    );
+    assert_eq!(ajustes.estado(Clave::Sidetone), Estado::Aplicado);
 }

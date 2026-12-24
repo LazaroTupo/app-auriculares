@@ -25,7 +25,7 @@ use falso::FakeRunner;
 
 /// Historias construidas: sus escenarios tienen que pasar. US-04 se comprueba a mano.
 const CONSTRUIDAS: &[&str] = &[
-    "US-01", "US-02", "US-03", "US-05", "US-06", "US-07", "US-08", "US-09",
+    "US-01", "US-02", "US-03", "US-05", "US-06", "US-07", "US-08", "US-09", "US-10",
 ];
 
 #[derive(Debug, Default, cucumber::World)]

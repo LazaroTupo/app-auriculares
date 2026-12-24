@@ -1,0 +1,120 @@
+{
+  "name": "HeadsetControl",
+  "version": "4.4.0",
+  "api_version": "1.10",
+  "hidapi_version": "0.14.0",
+  "actions": [
+    {
+      "capability": "CAP_SIDETONE",
+      "device": "Logitech G522 LIGHTSPEED",
+      "status": "success"
+    }
+  ],
+  "device_count": 1,
+  "devices": [
+    {
+      "status": "success",
+      "device": "Logitech G522 LIGHTSPEED",
+      "vendor": "Logitech",
+      "product": "G522 LIGHTSPEED - Wireless Mode",
+      "id_vendor": "0x046d",
+      "id_product": "0x0b18",
+      "capabilities": [
+        "CAP_SIDETONE",
+        "CAP_BATTERY_STATUS",
+        "CAP_LIGHTS",
+        "CAP_INACTIVE_TIME",
+        "CAP_VOICE_PROMPTS",
+        "CAP_EQUALIZER_PRESET",
+        "CAP_EQUALIZER",
+        "CAP_PARAMETRIC_EQUALIZER",
+        "CAP_MICROPHONE_MUTE_LED_BRIGHTNESS",
+        "CAP_SIDETONE_STATUS"
+      ],
+      "capabilities_str": [
+        "sidetone",
+        "battery",
+        "lights",
+        "inactive time",
+        "voice prompts",
+        "equalizer preset",
+        "equalizer",
+        "parametric equalizer",
+        "microphone mute led brightness",
+        "sidetone status"
+      ],
+      "readable_capabilities": [],
+      "readable_capabilities_str": [],
+      "equalizer": {
+        "bands": 10,
+        "baseline": 0,
+        "step": 0.05000000074505806,
+        "min": -6,
+        "max": 6
+      },
+      "equalizer_presets_count": 5,
+      "equalizer_presets": {
+        "default": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "bass boost": [
+          3.0,
+          2.5,
+          1.8,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "gaming": [
+          0.0,
+          0.0,
+          0.5,
+          0.5,
+          0.8,
+          1.0,
+          1.2,
+          1.5,
+          1.8,
+          2.8
+        ],
+        "gaming - fps": [
+          0.0,
+          0.0,
+          0.0,
+          -1.0,
+          -1.0,
+          3.8,
+          4.5,
+          1.8,
+          1.5,
+          1.5
+        ],
+        "media": [
+          4.0,
+          3.0,
+          2.0,
+          -0.5,
+          -0.5,
+          1.0,
+          2.0,
+          1.5,
+          0.5,
+          -0.5
+        ]
+      }
+    }
+  ]
+}

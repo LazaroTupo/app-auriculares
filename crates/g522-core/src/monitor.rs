@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use crate::ajustes::Ajustes;
 use crate::battery::{Aviso, Avisos, BatteryMonitor, TrayView};
-use crate::connection::Connection;
+use crate::connection::{Connection, Lectura};
 use crate::ecualizador::{NombreInvalido, curva_de};
 use crate::engine::Engine;
 use crate::settings::{Clave, Setting};
@@ -74,6 +74,8 @@ pub struct Paso {
     pub aviso: Option<Aviso>,
     /// Cuánto esperar hasta la siguiente consulta.
     pub espera: Duration,
+    /// Lo leído de los auriculares cambió los ajustes (el sidetone, FR-19).
+    pub ajustes_cambiados: bool,
 }
 
 /// Lo que el coordinador manda al resto de la aplicación.
@@ -105,17 +107,26 @@ impl<E: Engine> Monitor<E> {
         }
     }
 
-    /// Hace una consulta. Si headsetcontrol falla, cuenta como auriculares no disponibles.
+    /// Hace una consulta. Si headsetcontrol falla, cuenta como auriculares no disponibles. Apunta
+    /// el sidetone que informan los auriculares.
     pub fn step(&mut self, ahora: Instant) -> Paso {
-        let conexion = self.engine.connection().unwrap_or(Connection::Off);
+        let lectura = self.engine.leer().unwrap_or(Lectura {
+            conexion: Connection::Off,
+            sidetone: None,
+        });
+        let conexion = lectura.conexion;
         let espera = match conexion {
             Connection::Connected(_) => ESPERA_CONECTADOS,
             Connection::Off | Connection::NoReceiver => ESPERA_DESCONECTADOS,
         };
+        let ajustes_cambiados = lectura
+            .sidetone
+            .is_some_and(|paso| self.ajustes.leido(Setting::Sidetone(paso)));
         Paso {
             vista: self.bateria.update(conexion, ahora),
             aviso: self.avisos.revisar(conexion),
             espera,
+            ajustes_cambiados,
         }
     }
 
@@ -186,6 +197,9 @@ impl<E: Engine> Monitor<E> {
             }
             if let Some(aviso) = paso.aviso {
                 al_suceder(Evento::Aviso(aviso));
+            }
+            if paso.ajustes_cambiados {
+                al_suceder(Evento::Ajustes(self.ajustes.clone()));
             }
             if let Some(orden) = buzon.esperar(paso.espera) {
                 self.atender(orden);
@@ -347,6 +361,27 @@ mod tests {
             panic!("faltan los ajustes: {eventos:?}");
         };
         assert_eq!(ajustes.estado(Clave::Ecualizador), Estado::Aplicado);
+    }
+
+    #[test]
+    fn cada_consulta_apunta_el_sidetone_leido() {
+        let mut m = monitor(FakeRunner::json(&muestra("g522-success-battery_available")));
+        assert!(m.step(Instant::now()).ajustes_cambiados);
+        assert_eq!(
+            m.ajustes().valor(Clave::Sidetone),
+            Some(Setting::Sidetone(7))
+        );
+        assert_eq!(m.ajustes().estado(Clave::Sidetone), Estado::Aplicado);
+    }
+
+    #[test]
+    fn run_avisa_a_la_ventana_cuando_cambia_lo_leido() {
+        let falso = FakeRunner::json(&muestra("g522-success-battery_available"));
+        let (eventos, _) = una_vuelta(falso, vec![]);
+        assert!(
+            eventos.iter().any(|e| matches!(e, Evento::Ajustes(_))),
+            "{eventos:?}"
+        );
     }
 
     #[test]
