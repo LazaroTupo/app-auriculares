@@ -729,6 +729,7 @@ dependencies = [
  "gtk4",
  "ksni",
  "notify-rust",
+ "zbus",
 ]
 
 [[package]]

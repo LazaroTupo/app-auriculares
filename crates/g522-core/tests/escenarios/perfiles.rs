@@ -137,6 +137,7 @@ pub(crate) fn con_juegos_y_peliculas(m: &mut Mundo) {
     }));
     m.carpeta = Some(carpeta);
     m.monitor = None;
+    m.perfiles_de_antes = true;
 }
 
 /// La respuesta de los G522 cuando aceptan todos los ajustes.
@@ -200,7 +201,16 @@ pub(crate) fn recibio_en_una_llamada(m: &Mundo, ajustes: &[Setting]) {
 
 #[then(regex = r"^headsetcontrol recibe todos los ajustes de (\S+)$")]
 fn recibe_los_ajustes_de(m: &mut Mundo, perfil: String) {
-    recibio_en_una_llamada(m, ajustes_guardados_de(&perfil));
+    let ajustes = m
+        .coordinador()
+        .ajustes()
+        .ajustes_de_perfil(&perfil)
+        .expect("el perfil existe");
+    if m.perfiles_de_antes {
+        // Lo que se escribió en el archivo, sin pasar por el código que lo carga.
+        assert_eq!(ajustes, ajustes_guardados_de(&perfil), "{perfil}");
+    }
+    recibio_en_una_llamada(m, &ajustes);
 }
 
 #[then(regex = r"^(\S+) queda marcado como perfil activo en el menú y en la ventana$")]

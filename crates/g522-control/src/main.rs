@@ -6,6 +6,7 @@
 mod avisos;
 mod editor_parametrico;
 mod icon;
+mod suspension;
 mod tray;
 mod window;
 
@@ -90,6 +91,8 @@ fn main() -> glib::ExitCode {
     let solo_bandeja = std::env::args().any(|a| a == "--bandeja");
     let app = gtk::Application::builder().application_id(APP_ID).build();
     let (ordenes, buzon) = mpsc::channel();
+    // Al salir de suspensión, el vigilante pide al coordinador volver a aplicar el perfil (FR-40).
+    suspension::vigilar(ordenes.clone());
     let ventana = window::Ventana::new(ordenes);
     // El buzón pasa al coordinador cuando arranca.
     let buzon = Cell::new(Some(buzon));
@@ -135,6 +138,7 @@ fn main() -> glib::ExitCode {
                 match orden {
                     tray::Orden::AbrirVentana => ventana.mostrar(&app),
                     tray::Orden::ActivarPerfil(nombre) => ventana.activar_perfil(&nombre),
+                    tray::Orden::Reaplicar => ventana.reaplicar(),
                     tray::Orden::Salir => {
                         if let Some(bandeja) = &bandeja {
                             bandeja.shutdown();

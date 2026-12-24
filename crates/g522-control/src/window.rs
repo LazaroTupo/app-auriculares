@@ -293,6 +293,11 @@ impl Ventana {
         self.enviar(Orden::ActivarPerfil(nombre.to_string()));
     }
 
+    /// Vuelve a aplicar el perfil activo, pedido desde el menú de la bandeja (FR-41).
+    pub fn reaplicar(&self) {
+        self.enviar(Orden::Reaplicar);
+    }
+
     fn enviar(&self, orden: Orden) {
         if self.ordenes.send(orden).is_err() {
             eprintln!("El coordinador no está en marcha: no se puede aplicar el cambio.");

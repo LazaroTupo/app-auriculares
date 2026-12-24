@@ -60,6 +60,9 @@ pub enum Orden {
     Exportar(PathBuf),
     /// Importar los perfiles de un archivo exportado (FR-33).
     Importar(PathBuf),
+    /// Volver a aplicar el perfil activo: al salir de suspensión (FR-40) o a mano desde la
+    /// bandeja (FR-41).
+    Reaplicar,
 }
 
 /// De dónde llegan las órdenes mientras el coordinador espera a la siguiente consulta.
@@ -219,6 +222,12 @@ impl<E: Engine> Monitor<E> {
         }
     }
 
+    /// Pide volver a aplicar el perfil activo en la consulta siguiente, como si los auriculares
+    /// acabaran de conectarse (FR-40, FR-41). Si están apagados, se aplicará cuando vuelvan.
+    pub fn pedir_reaplicar(&mut self) {
+        self.conectados = None;
+    }
+
     pub fn view(&self) -> Option<TrayView> {
         self.bateria.view()
     }
@@ -348,6 +357,7 @@ impl<E: Engine> Monitor<E> {
                 return Some(informe_de_exportacion(&ruta, &self.exportar(&ruta)));
             }
             Orden::Importar(ruta) => return Some(informe_de_importacion(&self.importar(&ruta))),
+            Orden::Reaplicar => self.pedir_reaplicar(),
             Orden::Aplicar(ajuste) => {
                 self.aplicar(ajuste);
             }
@@ -875,6 +885,44 @@ mod tests {
                 .detalle
                 .starts_with("El ecualizador, el sidetone y las luces no se aplicaron.")
         );
+    }
+
+    #[test]
+    fn la_orden_de_reaplicar_aplica_el_perfil_en_la_consulta_siguiente() {
+        let carpeta = Carpeta::nueva();
+        guardado_con_juegos(&carpeta);
+        let falso = FakeRunner::json(&con_bateria_al(47))
+            .y_luego(&respuesta_de_aplicar(&JUEGOS_APLICADO))
+            .y_luego(&con_bateria_al(47))
+            .y_luego(&respuesta_de_aplicar(&JUEGOS_APLICADO));
+        let mut m = monitor(falso).con_almacen(carpeta.almacen());
+        m.step(Instant::now());
+        assert_eq!(m.atender(Orden::Reaplicar), None);
+        assert!(m.step(Instant::now()).ajustes_cambiados);
+        let llamadas = m.engine.runner().llamadas.borrow().clone();
+        assert_eq!(llamadas.len(), 4, "{llamadas:?}");
+        assert!(
+            llamadas[3].windows(2).any(|w| w == ["-p", "3"]),
+            "{llamadas:?}"
+        );
+    }
+
+    #[test]
+    fn reaplicar_con_los_g522_apagados_espera_a_que_vuelvan() {
+        let carpeta = Carpeta::nueva();
+        guardado_con_juegos(&carpeta);
+        let falso = FakeRunner::json(&con_bateria_al(47))
+            .y_luego(&respuesta_de_aplicar(&JUEGOS_APLICADO))
+            .y_luego(&muestra("g522-partial-battery_unavailable"))
+            .y_luego(&con_bateria_al(47))
+            .y_luego(&respuesta_de_aplicar(&JUEGOS_APLICADO));
+        let mut m = monitor(falso).con_almacen(carpeta.almacen());
+        m.step(Instant::now());
+        m.pedir_reaplicar();
+        assert!(!m.step(Instant::now()).ajustes_cambiados);
+        assert_eq!(m.engine.runner().llamadas.borrow().len(), 3);
+        assert!(m.step(Instant::now()).ajustes_cambiados);
+        assert_eq!(m.engine.runner().llamadas.borrow().len(), 5);
     }
 
     #[test]

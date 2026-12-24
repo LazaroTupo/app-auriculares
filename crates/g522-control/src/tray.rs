@@ -11,6 +11,8 @@ pub enum Orden {
     AbrirVentana,
     /// Activar un perfil desde el menú (FR-29).
     ActivarPerfil(String),
+    /// Volver a aplicar el perfil activo (FR-41).
+    Reaplicar,
     Salir,
 }
 
@@ -90,7 +92,7 @@ impl ksni::Tray for Bandeja {
     }
 
     /// Arriba, los perfiles con el activo marcado: un clic en el icono y otro en el perfil
-    /// (NFR-13). Después, abrir la ventana y salir.
+    /// (NFR-13), y volver a aplicar el activo (FR-41). Después, abrir la ventana y salir.
     fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
         let mut menu = Vec::new();
         if !self.perfiles.is_empty() {
@@ -119,6 +121,12 @@ impl ksni::Tray for Bandeja {
                 }
                 .into(),
             );
+            // Sin perfiles no hay nada que volver a aplicar (RULE-16).
+            menu.push(opcion(
+                "Volver a aplicar el perfil",
+                "view-refresh",
+                Orden::Reaplicar,
+            ));
             menu.push(ksni::MenuItem::Separator);
         }
         menu.push(opcion(
@@ -224,6 +232,17 @@ mod tests {
         let grupo = grupo_de_perfiles(&bandeja).expect("el menú tiene los perfiles");
         (grupo.select)(&mut bandeja, 0);
         assert_eq!(rx.try_recv(), Ok(Orden::ActivarPerfil("Juegos".into())));
+    }
+
+    #[test]
+    fn con_perfiles_el_menu_ofrece_volver_a_aplicar_el_perfil() {
+        let (mut bandeja, rx) = con_perfiles();
+        assert_eq!(
+            etiquetas(&bandeja),
+            ["Volver a aplicar el perfil", "Abrir G522 Control", "Salir"]
+        );
+        activar(&mut bandeja, "Volver a aplicar el perfil");
+        assert_eq!(rx.try_recv(), Ok(Orden::Reaplicar));
     }
 
     #[test]

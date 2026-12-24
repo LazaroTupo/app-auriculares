@@ -370,3 +370,55 @@ fn notificacion_que_dice(m: &mut Mundo, texto: String) {
         "esperaba «{texto}» en {aviso:?}"
     );
 }
+
+// US-20 · Reaplicar al salir de suspensión o a mano
+
+/// La salida de suspensión (el vigilante de logind) y la opción de la bandeja mandan al
+/// coordinador la orden `Reaplicar`, que hace esto. La consulta siguiente, que llega enseguida,
+/// vuelve a aplicar el perfil si los G522 están conectados.
+fn pedir_reaplicar(m: &mut Mundo) {
+    m.llamadas_antes = m.falso.llamadas().len();
+    m.coordinador().pedir_reaplicar();
+    consultar(m, true);
+}
+
+#[when("el PC sale de suspensión con los G522 encendidos")]
+fn sale_de_suspension(m: &mut Mundo) {
+    // Antes de suspender, la aplicación estaba en marcha con los G522 encendidos: ya les había
+    // aplicado el perfil al verlos.
+    consultar(m, true);
+    pedir_reaplicar(m);
+}
+
+#[given("cambié el sidetone con headsetcontrol en la terminal")]
+fn cambie_el_sidetone_en_la_terminal(m: &mut Mundo) {
+    con_juegos_y_peliculas(m);
+    consultar(m, true);
+    // Por ejemplo, `headsetcontrol -s 128`: la consulta siguiente lee el sidetone nuevo y la
+    // ventana lo muestra (FR-19).
+    m.falso
+        .responder_json(&muestra("g522-success-battery_available"), true);
+    m.avanzar(2);
+    m.consultar_bateria();
+}
+
+#[when("elijo volver a aplicar el perfil en el menú de la bandeja")]
+fn vuelvo_a_aplicar(m: &mut Mundo) {
+    pedir_reaplicar(m);
+}
+
+#[then("headsetcontrol recibe todos los ajustes del perfil activo")]
+fn recibe_los_del_activo(m: &mut Mundo) {
+    let activo = m
+        .coordinador()
+        .ajustes()
+        .perfil_activo()
+        .expect("hay un perfil activo")
+        .to_string();
+    let ajustes = m
+        .coordinador()
+        .ajustes()
+        .ajustes_de_perfil(&activo)
+        .expect("el perfil existe");
+    recibio_en_una_llamada(m, &ajustes);
+}

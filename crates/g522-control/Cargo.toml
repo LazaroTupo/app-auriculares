@@ -13,6 +13,8 @@ g522-core = { path = "../g522-core" }
 gtk = { version = "0.10.3", package = "gtk4", features = ["v4_14"] }
 ksni = { version = "0.3.9", features = ["blocking"] }
 notify-rust = "4.17.0"
+# El vigilante de suspensión (logind). Con tokio, como el zbus que ya usa ksni.
+zbus = { version = "5.13.2", default-features = false, features = ["tokio", "blocking-api"] }
 
 # Paquete .deb (`cargo deb -p g522-control`, `docs/architecture.md`): el binario, la entrada del
 # menú y la de arranque con la sesión (FR-34). headsetcontrol viene del PPA ppa:sapd/headsetcontrol.
