@@ -9,3 +9,8 @@ panel.html
 
 # Rust: build output
 /target/
+
+# Bocetos de la interfaz (regla 10): el prototipo y sus capturas no van al repositorio; los
+# elegidos se exportan a docs/ui/mockups/.
+/.bocetos/
+/crates/g522-control/examples/bocetos.rs

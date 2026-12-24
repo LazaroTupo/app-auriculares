@@ -1,4 +1,4 @@
-<!-- status: approved 2026-12-22 · seal 8c03c4a5616e -->
+<!-- status: approved 2026-12-23 · seal 3b5bfcca3795 -->
 # FT-04 · Perfiles
 
 Epic: — · Serves: BR-03, BR-05, BR-06 · Priority: Must · Version: 1.0.0
@@ -20,7 +20,7 @@ Perfiles con nombre que guardan todos los ajustes de los G522. Se cambian desde 
 - RULE-11: Desde el primer ajuste que se cambia existe un perfil activo. Si no había ninguno, se crea "Predeterminado".
 - RULE-12: No se puede borrar el perfil activo: antes hay que activar otro.
 - RULE-13: Los nombres de perfil son únicos. Si al importar llega uno con un nombre que ya existe, se le añade un sufijo, por ejemplo "Juegos (2)", en lugar de sobrescribirlo.
-- RULE-14: Un perfil guarda todos los ajustes de FT-03, incluido el valor activo del ecualizador (un preset o una curva).
+- RULE-14: Un perfil guarda todos los ajustes de FT-03 y FT-06, incluido el valor activo del ecualizador (un preset, una curva de 10 bandas o un ajuste paramétrico).
 
 ## User stories
 

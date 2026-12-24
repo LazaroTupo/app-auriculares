@@ -1,4 +1,4 @@
-<!-- status: approved 2026-12-23 · seal d02637667a4f -->
+<!-- status: approved 2026-12-23 · seal caf2d3a192d7 -->
 # Architecture · app-auriculares
 
 The validator requires three Mermaid diagrams in this document: a C4 context diagram (`C4Context`), a C4 container diagram (`C4Container`) and at least one sequence diagram (`sequenceDiagram`).
@@ -71,7 +71,7 @@ El repositorio es un workspace de cargo con dos crates y una herramienta:
 C4Component
   title Componentes de g522-control
   Container_Boundary(ui, "g522-control (binario)") {
-    Component(ventana, "Ventana", "gtk4-rs, sin libadwaita", "Ajustes (FT-03) y perfiles (FT-04)")
+    Component(ventana, "Ventana", "gtk4-rs, sin libadwaita", "Ajustes (FT-03 y FT-06) y perfiles (FT-04)")
     Component(bandeja, "Bandeja", "ksni", "Icono con el porcentaje dibujado, menú de perfiles, reaplicar, abrir y salir")
     Component(avisos, "Avisos", "notify-rust", "Batería baja, fallos al aplicar y problemas con headsetcontrol")
     Component(suspension, "Vigilante de suspensión", "zbus", "Escucha PrepareForSleep de logind")
@@ -80,6 +80,7 @@ C4Component
     Component(coord, "Coordinador", "hilo propio", "Monitor de conexión, aplicador y estado. Único dueño del motor")
     Component(motor, "Motor", "trait Engine", "HeadsetControlEngine lanza el proceso. FakeEngine responde en las pruebas")
     Component(bateria, "Batería", "Rust", "Carga en tiempo real (RULE-18) y umbrales con margen (RULE-04)")
+    Component(eq, "Ecualizador", "Rust", "Preset, 10 bandas o paramétrico (RULE-10), cambio de modo (RULE-19 y RULE-20) y forma de la curva para la gráfica")
     Component(store, "Perfiles y estado", "serde_json", "Reglas de perfiles, importar y exportar, escritura atómica")
     Component(reloj, "Reloj", "trait Clock", "Real, o simulado en las pruebas")
   }
@@ -90,6 +91,7 @@ C4Component
   Rel(coord, motor, "Consulta y aplica")
   Rel(coord, bateria, "Lecturas")
   Rel(coord, store, "Lee y guarda")
+  Rel(ventana, eq, "Curva para la gráfica")
   Rel(coord, reloj, "Espera y hora")
 ```
 
@@ -220,7 +222,7 @@ Todo queda en el equipo del usuario, en sus carpetas XDG. No hay datos personale
 | `~/.local/state/g522-control/g522-control.log` | Cada llamada a headsetcontrol, con hora, duración y resultado | Rota a 1 MB, con 3 copias |
 | Archivo exportado (lo elige el usuario) | Los perfiles y las curvas propias, en el mismo formato que `perfiles.json` | Lo que el usuario quiera |
 
-Un perfil guarda: el ecualizador (un preset de 0 a 4, o una curva de 10 valores entre −6 y +6 en pasos de 0,5), el sidetone (0–9), el apagado automático (0–90 min), las luces, los avisos de voz y el LED del micrófono (0–3).
+Un perfil guarda: el ecualizador (un preset de 0 a 4; una curva de 10 valores entre −6 y +6 en pasos de 0,5; o un ajuste paramétrico de 10 filtros, cada uno con frecuencia de 20 a 20 000 Hz, ganancia de −6 a +6 dB en pasos de 0,5 y Q de 0,1 a 7,9), el sidetone (0–9), el apagado automático (0–90 min), las luces, los avisos de voz y el LED del micrófono (0–3).
 
 - **Escritura atómica (NFR-10):** se escribe a un archivo temporal en la misma carpeta, se hace `fsync` y se renombra.
 - **Formato versionado:** el campo `version` permite migrarlo en versiones futuras.

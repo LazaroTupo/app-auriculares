@@ -5,7 +5,7 @@ G522 Control: interfaz gráfica para Linux Mint 22.3 (Cinnamon, X11) que control
 
 Hechos del dispositivo que lo condicionan todo (headsetcontrol 4.4.0, `-o json`, api_version 1.10):
 - Solo se leen la batería (con su estado de carga) y el sidetone (`-s` sin valor; 10 pasos, 0–9). El resto no, así que la aplicación es la fuente de la verdad de lo aplicado.
-- Se controla: sidetone 0–128 (el auricular guarda solo 10 pasos), presets del ecualizador 0–4, ecualizador de 10 bandas de −6 a +6 dB (el dispositivo admite pasos de 0,05; la interfaz usa 0,5), ecualizador paramétrico (fuera de la 1.0), luces on/off, apagado automático 0–90 min, avisos de voz on/off y LED de silencio del micrófono 0–3.
+- Se controla: sidetone 0–128 (el auricular guarda solo 10 pasos), presets del ecualizador 0–4, ecualizador de 10 bandas de −6 a +6 dB (el dispositivo admite pasos de 0,05; la interfaz usa 0,5), ecualizador paramétrico (10 filtros peaking: 20–20 000 Hz, −6 a +6 dB y Q 0,031–7,969 en pasos de 1/32; es el mismo ecualizador que el de 10 bandas, que usa Q 22/32, así que aplicar uno sustituye al otro; headsetcontrol no informa sus límites en el JSON), luces on/off, apagado automático 0–90 min, avisos de voz on/off y LED de silencio del micrófono 0–3.
 - No se controla: color RGB, Blue VO!CE ni volumen. No construir nada para ellos.
 - Medido el 2026-12-23:
   - los ajustes se conservan al apagar;

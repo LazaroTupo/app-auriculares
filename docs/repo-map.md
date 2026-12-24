@@ -9,11 +9,12 @@ Estado al 2026-12-23: FT-01 y FT-02 están construidas. Lo marcado como **previs
 | Folder | What it contains |
 |---|---|
 | `docs/` | Documentos del marco: `brd.md`, `processes.md`, `feasibility.md`, `architecture.md`, `test-strategy.md` y este mapa |
-| `docs/requirements/features/` | FT-01 a FT-05, con sus FR, reglas e historias. Los bloques `gherkin` son la fuente de los escenarios automáticos |
+| `docs/requirements/features/` | FT-01 a FT-06, con sus FR, reglas e historias. Los bloques `gherkin` son la fuente de los escenarios automáticos |
 | `docs/requirements/` | `non-functional.md`, con NFR-01 a NFR-21 |
 | `docs/adr/` | Decisiones técnicas: `0001-stack.md`, `0002-headsetcontrol-como-motor-externo-via-json.md` y `0003-dibujar-el-porcentaje-en-el-icono-con-cairo.md` |
-| `docs/requests/` | Historial de lo pedido (`0002` y `0003`). Solo para saber quién pidió algo y por qué |
+| `docs/requests/` | Historial de lo pedido (`0002` a `0004`). Solo para saber quién pidió algo y por qué |
 | `docs/processes/` | Un `.bpmn` (fuente editable) y un `.svg` (imagen) por proceso de negocio |
+| `docs/ui/` | `style-guide.md`, el aspecto de la ventana, y `mockups/`, una captura GTK por pantalla a 720 px. Los bocetos de trabajo van en `.bocetos/`, que git ignora |
 | `tests/fixtures/headsetcontrol/` | Salidas JSON reales: los G522 encendidos, cargando, apagados y `partial` al arrancar; sin receptor; y el simulador al aplicar |
 | `tests/fixtures/headsetcontrol/medicion-2026-12-23/` | Registros TSV de la prueba: las 3 vueltas de apagado y encendido, y el estado de carga en crudo (`carga-crudo.tsv`) |
 | `.githooks/`, `.github/workflows/quoralfw.yml`, `.claude/` | Hooks, CI y configuración del marco. Los regenera quoralfw: no editarlos |

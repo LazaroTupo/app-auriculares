@@ -1,16 +1,16 @@
-<!-- status: approved 2026-12-22 · seal 29b94987f617 -->
+<!-- status: approved 2026-12-23 · seal b1d4cce4812e -->
 # FT-03 · Ajustes de los auriculares
 
 Epic: — · Serves: BR-02, BR-05 · Priority: Must · Version: 1.0.0
 
 ## What and why
-Una ventana con todo lo que los G522 permiten controlar en Linux: ecualizador (presets, curva de 10 bandas y curvas propias), sidetone, apagado automático, luces, avisos de voz y LED del micrófono. Junto a cada ajuste se ve si está aplicado. Sirve para ajustar los auriculares sin terminal y saber qué tienen aplicado, aunque no se pueda leer de ellos.
+Una ventana con todo lo que los G522 permiten controlar en Linux: ecualizador (presets, curva de 10 bandas y curvas propias; el paramétrico está en FT-06), sidetone, apagado automático, luces, avisos de voz y LED del micrófono. Junto a cada ajuste se ve si está aplicado. Sirve para ajustar los auriculares sin terminal y saber qué tienen aplicado, aunque no se pueda leer de ellos.
 
 ## Functional requirements
 - FR-13: El sistema debe ofrecer una ventana con todos los ajustes controlables de los G522.
 - FR-14: El sistema debe permitir elegir uno de los 5 presets de ecualizador de los auriculares.
 - FR-15: El sistema debe permitir ajustar cada una de las 10 bandas del ecualizador entre −6 y +6 dB, en pasos de 0,5 dB.
-- FR-16: El sistema debe permitir guardar la curva actual como curva propia con nombre.
+- FR-16: El sistema debe permitir guardar la curva actual, de 10 bandas o paramétrica, como curva propia con nombre.
 - FR-17: El sistema debe permitir elegir, renombrar y borrar las curvas propias.
 - FR-18: El sistema debe permitir ajustar el sidetone en los 10 niveles que guardan los auriculares, de apagado al máximo.
 - FR-19: El sistema debe mostrar el nivel de sidetone leído de los auriculares cuando están conectados.
@@ -26,7 +26,7 @@ Una ventana con todo lo que los G522 permiten controlar en Linux: ecualizador (p
 - RULE-07: Junto al control de luces se explica que encenderlas pone el aspecto por defecto de G HUB, no el último que tuvieran.
 - RULE-08: Un ajuste cambiado con los auriculares apagados o sin receptor queda pendiente hasta que se aplica con éxito.
 - RULE-09: Sin valores guardados, todos los ajustes se muestran sin aplicar, porque los auriculares no permiten leerlos. La excepción es el sidetone, que se lee.
-- RULE-10: El ecualizador tiene un único valor activo: o un preset de los auriculares, o una curva (propia o ajustada a mano).
+- RULE-10: El ecualizador tiene un único valor activo: un preset de los auriculares, una curva de 10 bandas o un ajuste paramétrico, propios o hechos a mano. Los tres escriben el mismo ecualizador de los auriculares, así que aplicar uno sustituye al anterior.
 
 ## User stories
 
@@ -137,7 +137,7 @@ Scenario: los valores se conservan
 ```
 
 ## Out of scope
-- Ecualizador paramétrico: candidato a la 1.1.
+- Ecualizador paramétrico: FT-06.
 - Color RGB, Blue VO!CE y volumen: los G522 no los exponen en headsetcontrol.
 - Perfiles con nombre que agrupan todos los ajustes: FT-04.
 - Volver a aplicar los ajustes al reconectar: FT-05.

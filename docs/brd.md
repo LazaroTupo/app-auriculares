@@ -1,4 +1,4 @@
-<!-- status: approved 2026-12-23 · seal 6ea43c633a42 -->
+<!-- status: approved 2026-12-23 · seal 6fe519d3caba -->
 # BRD · app-auriculares
 
 What the business needs and why. With a client, the client approves it too (`quoralfw approve docs/brd.md --by "<name>"`). It is a living document: when a request that changes it is approved, it is updated here and the request remains as the record of the change.
@@ -27,7 +27,7 @@ Lo que necesito de verdad no es "un G HUB para Linux", sino ajustar desde el esc
 2. Tras encender los auriculares, sus ajustes vuelven en 5 s o menos, sin tocar nada.
 3. Ver la batería en 0 clics: el porcentaje está siempre en el icono de la bandeja.
 4. Recibir un aviso cuando la batería baja del 20 % y otro cuando baja del 10 %.
-5. Controlar desde la interfaz las 8 funciones de la versión 1.0 (ver alcance), sin abrir la terminal ni una vez.
+5. Controlar desde la interfaz las 9 funciones de la versión 1.0 (ver alcance), sin abrir la terminal ni una vez.
 
 ## Scope: what it WILL do
 De más a menos importante, en la versión 1.0:
@@ -35,7 +35,7 @@ De más a menos importante, en la versión 1.0:
 1. **Batería:** porcentaje y estado de carga siempre visibles en el icono de la bandeja, con avisos del escritorio al bajar del 20 % y del 10 %, una vez por umbral. Se consulta cada 60 s.
 2. **Perfiles:** tantos como quiera, con nombre, y cada uno guarda todos los ajustes. Se cambian a mano desde la bandeja o la ventana, y se pueden exportar e importar a un archivo.
 3. **Reaplicación automática:** cuando los auriculares vuelven a estar disponibles (al encenderlos, al volver al alcance del receptor, al arrancar el PC o al salir de suspensión), se aplica de nuevo el último perfil activo, incluidos los cambios hechos con los auriculares apagados.
-4. **Ecualizador:** los 5 presets de los auriculares y la curva de 10 bandas de −6 a +6 dB, en pasos de 0,5 dB, con curvas propias guardadas con nombre.
+4. **Ecualizador:** los 5 presets de los auriculares, la curva de 10 bandas de −6 a +6 dB en pasos de 0,5 dB, y el ecualizador paramétrico de 10 filtros (frecuencia, ganancia y Q de cada uno). Con curvas propias guardadas con nombre, de 10 bandas o paramétricas.
 5. **Sidetone** (cuánto te oyes por el micrófono), de 0 a 128.
 6. **Apagado automático** tras 0 a 90 minutos de inactividad (0 = nunca).
 7. **Luces** encendidas o apagadas.
@@ -44,7 +44,7 @@ De más a menos importante, en la versión 1.0:
 10. **Siempre a mano:** arranca al iniciar sesión, con icono en la bandeja y menú rápido de perfiles, y una ventana completa para el resto.
 11. **Comprobación del motor:** al arrancar verifica que headsetcontrol está instalado y que su `api_version` es la esperada, y si no, avisa con qué hacer.
 
-Las funciones de los puntos 1 y 4 a 9 son las 8 de la 1.0: batería, presets, ecualizador de 10 bandas, sidetone, apagado automático, luces, avisos de voz y LED del micrófono.
+Las funciones de los puntos 1 y 4 a 9 son las 9 de la 1.0: batería, presets, ecualizador de 10 bandas, ecualizador paramétrico, sidetone, apagado automático, luces, avisos de voz y LED del micrófono.
 
 La interfaz estará en español y preparada para traducirse. Si un ajuste se cambia con los auriculares apagados o fuera de alcance, se guarda y se aplica al reconectar.
 
@@ -52,7 +52,6 @@ La interfaz estará en español y preparada para traducirse. Si un ajuste se cam
 - **Color RGB de las luces:** los G522 no lo exponen en headsetcontrol; solo se encienden o apagan.
 - **Blue VO!CE** ni ningún otro procesado del micrófono: no está soportado.
 - **Volumen** de los auriculares y del micrófono: el dispositivo no lo admite en headsetcontrol; el volumen se maneja desde el sistema.
-- **Ecualizador paramétrico** en la 1.0: queda como candidato para la 1.1.
 - **Otros modelos de auriculares** en la 1.0: solo los G522, aunque el diseño quedará preparado para crecer.
 - **Cambio automático de perfil** según la aplicación que se abra.
 - **Historial o gráficas** de batería.
@@ -106,10 +105,10 @@ Siguen sin comprobar, y los confirmo yo:
 - **Las consultas periódicas interfieren con el audio o gastan batería.** Se mide antes de publicar (NFR-08) y se ajusta el intervalo.
 - **Lo guardado y lo real se desincronizan** (alguien usa headsetcontrol en la terminal, o un botón de los auriculares cambia algo). Al reconectar se impone el perfil activo, y se puede volver a aplicar a mano en cualquier momento.
 - **Los cambios en ráfaga saturan el dispositivo** (por ejemplo, al arrastrar un control del ecualizador). Se limita la frecuencia de envío.
-- **Con 5 horas a la semana el proyecto se alarga y se abandona.** La 1.0 es pequeña y está priorizada, y el ecualizador paramétrico pasa a la 1.1.
+- **Con 5 horas a la semana el proyecto se alarga y se abandona.** La 1.0 es pequeña y está priorizada. El ecualizador paramétrico entró después (request 0004) porque usa el mismo ecualizador del dispositivo que el de 10 bandas, y suma unas 6 h.
 
 ## Success criteria
 1. Durante 2 semanas no uso la terminal para ajustar los auriculares.
 2. Tras apagar y encender los auriculares, los ajustes del perfil activo vuelven solos en 5 s o menos.
 3. Veo la batería sin abrir ninguna ventana, y recibo el aviso al bajar del 20 % y del 10 %.
-4. Las 8 funciones de la 1.0 (batería, presets, ecualizador de 10 bandas, sidetone, apagado automático, luces, avisos de voz y LED del micrófono) funcionan desde la interfaz.
+4. Las 9 funciones de la 1.0 (batería, presets, ecualizador de 10 bandas, ecualizador paramétrico, sidetone, apagado automático, luces, avisos de voz y LED del micrófono) funcionan desde la interfaz.

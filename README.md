@@ -78,13 +78,12 @@ No usa la red ni maneja datos personales.
 ## Qué hace y qué no
 - **Hace:**
   - batería y estado de carga en la bandeja, con avisos al 20 % y al 10 %;
-  - los 5 presets del ecualizador y la curva de 10 bandas (−6 a +6 dB), con curvas propias;
+  - los 5 presets del ecualizador, la curva de 10 bandas (−6 a +6 dB) y el ecualizador paramétrico de 10 filtros, con curvas propias;
   - sidetone, apagado automático, luces, avisos de voz y brillo del LED del micrófono;
   - perfiles con nombre, que se exportan e importan;
   - volver a aplicar el perfil activo al reconectar, al reanudar y a mano.
 - **No hace:**
   - color RGB, Blue VO!CE ni volumen (los G522 no los exponen en headsetcontrol);
-  - ecualizador paramétrico, previsto para la 1.1;
   - otros modelos de auriculares;
   - Wayland, ni otros escritorios.
 
