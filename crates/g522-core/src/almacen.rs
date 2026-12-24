@@ -8,15 +8,14 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::ajustes::{Ajustes, Estado};
+use crate::ajustes::{Ajustes, Estado, PerfilGuardado};
 use crate::ecualizador::{Curva, CurvaPropia};
 use crate::parametrico::{FRECUENCIA_MAX, FRECUENCIA_MIN, Filtro, Parametrico, Q_MAX, Q_MIN};
 use crate::settings::{Clave, Setting};
 
 /// La versión del formato de los archivos.
 pub const VERSION: u32 = 1;
-/// El perfil activo mientras no haya perfiles con nombre (RULE-11).
-pub const PERFIL_INICIAL: &str = "Predeterminado";
+pub use crate::ajustes::PERFIL_INICIAL;
 
 /// Dónde se guardan los ajustes.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -151,6 +150,14 @@ impl Almacen {
                 ajustes.poner(ajuste, estado);
             }
         }
+        if archivo.perfiles.contains_key(&archivo.perfil_activo) {
+            ajustes.poner_perfil_activo(Some(archivo.perfil_activo.clone()));
+        }
+        for (nombre, perfil) in &archivo.perfiles {
+            if *nombre != archivo.perfil_activo {
+                ajustes.poner_otro_perfil(nombre, perfil.guardado());
+            }
+        }
         // Un ajuste paramétrico solo se puede ver en la vista paramétrica.
         let parametrico = crate::ecualizador::es_parametrico(ajustes.valor(Clave::Ecualizador));
         ajustes.poner_vista(vista_parametrica || parametrico);
@@ -193,10 +200,18 @@ impl Almacen {
                 Some((n.to_string(), guardada))
             })
             .collect();
+        let activo = ajustes
+            .perfil_activo()
+            .unwrap_or(PERFIL_INICIAL)
+            .to_string();
+        let mut perfiles = BTreeMap::from([(activo.clone(), perfil)]);
+        for (nombre, guardado) in ajustes.otros_perfiles() {
+            perfiles.insert(nombre.to_string(), Perfil::desde(guardado));
+        }
         let archivo = ArchivoPerfiles {
             version: VERSION,
-            perfil_activo: PERFIL_INICIAL.into(),
-            perfiles: BTreeMap::from([(PERFIL_INICIAL.into(), perfil)]),
+            perfil_activo: activo,
+            perfiles,
             curvas,
         };
         escribir_atomico(&self.perfiles, &a_json(&archivo)?)?;
@@ -217,6 +232,27 @@ fn a_json(valor: &impl Serialize) -> std::io::Result<String> {
 }
 
 impl Perfil {
+    /// Un perfil que no es el activo, para guardarlo.
+    fn desde(guardado: &PerfilGuardado) -> Self {
+        let mut perfil = Self::default();
+        for ajuste in guardado.valores.values() {
+            perfil.poner(*ajuste);
+        }
+        perfil.ultimo_de_bandas = guardado.ultima_de_bandas.and_then(Ecualizador::desde);
+        perfil
+    }
+
+    /// El perfil cargado como uno que no es el activo.
+    fn guardado(&self) -> PerfilGuardado {
+        PerfilGuardado {
+            valores: self.ajustes().into_iter().map(|a| (a.clave(), a)).collect(),
+            ultima_de_bandas: self
+                .ultimo_de_bandas
+                .as_ref()
+                .and_then(Ecualizador::a_ajuste),
+        }
+    }
+
     /// Los valores del perfil que están dentro de rango; los demás no se cargan.
     fn ajustes(&self) -> Vec<Setting> {
         let ecualizador = self.ecualizador.as_ref().and_then(Ecualizador::a_ajuste);
@@ -402,6 +438,7 @@ pub(crate) mod tests {
 
     fn algunos_ajustes() -> Ajustes {
         let mut ajustes = Ajustes::default();
+        ajustes.poner_perfil_activo(Some(PERFIL_INICIAL.into()));
         ajustes.poner(Setting::EqualizerPreset(4), Estado::Aplicado);
         ajustes.poner(Setting::InactiveTime(30), Estado::Aplicado);
         ajustes.poner(Setting::Lights(false), Estado::Pendiente);
@@ -431,6 +468,7 @@ pub(crate) mod tests {
     fn una_curva_elegida_tambien_se_conserva() {
         let carpeta = Carpeta::nueva();
         let mut ajustes = Ajustes::default();
+        ajustes.poner_perfil_activo(Some(PERFIL_INICIAL.into()));
         ajustes.poner(Setting::EqualizerCurve([0.5; 10]), Estado::Aplicado);
         carpeta.almacen().guardar(&ajustes).unwrap();
         assert_eq!(carpeta.almacen().cargar(), ajustes);
@@ -525,6 +563,7 @@ pub(crate) mod tests {
     fn un_parametrico_elegido_se_conserva() {
         let carpeta = Carpeta::nueva();
         let mut ajustes = Ajustes::default();
+        ajustes.poner_perfil_activo(Some(PERFIL_INICIAL.into()));
         ajustes.poner(
             Setting::EqualizerParametric(un_parametrico()),
             Estado::Aplicado,
@@ -577,6 +616,24 @@ pub(crate) mod tests {
         );
         std::fs::write(carpeta.0.join("config/perfiles.json"), json).unwrap();
         assert_eq!(carpeta.almacen().cargar().valor(Clave::Ecualizador), None);
+    }
+
+    #[test]
+    fn los_perfiles_se_conservan() {
+        let carpeta = Carpeta::nueva();
+        let mut ajustes = Ajustes::default();
+        ajustes.elegir(Setting::Sidetone(3));
+        ajustes.crear_perfil("Juegos").unwrap();
+        ajustes.elegir(Setting::EqualizerPreset(3));
+        carpeta.almacen().guardar(&ajustes).unwrap();
+        let cargados = carpeta.almacen().cargar();
+        assert_eq!(cargados.perfil_activo(), Some("Juegos"));
+        assert_eq!(cargados.nombres_de_perfiles(), ["Juegos", PERFIL_INICIAL]);
+        assert_eq!(
+            cargados.ajustes_de_perfil(PERFIL_INICIAL),
+            Some(vec![Setting::Sidetone(3)])
+        );
+        assert_eq!(cargados, ajustes);
     }
 
     #[test]

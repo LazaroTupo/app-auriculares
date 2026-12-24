@@ -196,6 +196,10 @@ fn titulo_de_seccion(texto: &str) -> gtk::Label {
 /// Los controles de la ventana, que existen desde que se abre por primera vez.
 struct Controles {
     ventana: gtk::ApplicationWindow,
+    /// El menú de perfiles de la barra de título, con el nombre del activo (FR-31).
+    menu_perfil: gtk::MenuButton,
+    /// La lista de perfiles dentro del menú, que se rehace al pintar.
+    lista_perfiles: gtk::Box,
     eq: gtk::DropDown,
     /// Lo que ofrece cada fila del desplegable, en el mismo orden.
     opciones: RefCell<Vec<Opcion>>,
@@ -335,6 +339,7 @@ impl Ventana {
         *c.opciones.borrow_mut() = lista;
         c.estado_eq
             .set_text(ajustes.estado(Clave::Ecualizador).texto());
+        self.pintar_perfiles(c, &ajustes);
         c.estado_sidetone
             .set_text(ajustes.estado(Clave::Sidetone).texto());
         for (etiqueta, clave) in [
@@ -526,6 +531,86 @@ impl Ventana {
             .borrow()
             .as_ref()
             .map(|c| c.ventana.clone().upcast())
+    }
+
+    /// El menú de perfiles: el nombre del activo y la lista, con el activo marcado (FR-31).
+    fn pintar_perfiles(&self, c: &Controles, ajustes: &Ajustes) {
+        let activo = ajustes.perfil_activo();
+        c.menu_perfil.set_label(activo.unwrap_or("Sin perfil"));
+        while let Some(hijo) = c.lista_perfiles.first_child() {
+            c.lista_perfiles.remove(&hijo);
+        }
+        let mut grupo: Option<gtk::CheckButton> = None;
+        for nombre in ajustes.nombres_de_perfiles() {
+            let opcion = gtk::CheckButton::with_label(&nombre);
+            opcion.set_group(grupo.as_ref());
+            opcion.set_active(Some(nombre.as_str()) == activo);
+            // Cambiar de perfil desde aquí llega con US-14.
+            opcion.set_sensitive(false);
+            grupo.get_or_insert(opcion.clone());
+            c.lista_perfiles.append(&opcion);
+        }
+    }
+
+    fn guardar_perfil(self: &Rc<Self>) {
+        let Some(padre) = self.ventana_gtk() else {
+            return;
+        };
+        let (validar, aceptar) = (Rc::downgrade(self), Rc::downgrade(self));
+        pedir_nombre(
+            &padre,
+            "Guardar como perfil nuevo",
+            "Guarda los ajustes de ahora con un nombre. El perfil nuevo queda activo.",
+            "",
+            "Guardar",
+            move |nombre| {
+                let Some(v) = validar.upgrade() else {
+                    return Err("La ventana ya no existe.".into());
+                };
+                let ajustes = v.ajustes.borrow();
+                ajustes
+                    .validar_nombre_de_perfil(nombre, None)
+                    .map_err(|e| e.to_string())
+            },
+            move |nombre| {
+                if let Some(v) = aceptar.upgrade() {
+                    v.enviar(Orden::CrearPerfil(nombre));
+                }
+            },
+        );
+    }
+
+    /// El menú de perfiles de la barra de título (`docs/ui/style-guide.md`).
+    fn menu_de_perfiles(self: &Rc<Self>) -> (gtk::MenuButton, gtk::Box) {
+        let caja = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        let titulo = gtk::Label::new(Some("Perfiles"));
+        titulo.add_css_class("dim-label");
+        titulo.set_xalign(0.0);
+        caja.append(&titulo);
+        let lista = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        caja.append(&lista);
+        caja.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        let popover = gtk::Popover::new();
+        let guardar = gtk::Button::with_label("Guardar como perfil nuevo…");
+        guardar.add_css_class("flat");
+        if let Some(l) = guardar.child().and_downcast::<gtk::Label>() {
+            l.set_xalign(0.0);
+        }
+        let (debil, p) = (Rc::downgrade(self), popover.clone());
+        guardar.connect_clicked(move |_| {
+            p.popdown();
+            if let Some(v) = debil.upgrade() {
+                v.guardar_perfil();
+            }
+        });
+        caja.append(&guardar);
+        popover.set_child(Some(&caja));
+        let menu = gtk::MenuButton::new();
+        menu.set_label("Sin perfil");
+        menu.set_popover(Some(&popover));
+        menu.set_tooltip_text(Some("Perfil activo"));
+        menu.update_property(&[gtk::accessible::Property::Label("Perfil activo")]);
+        (menu, lista)
     }
 
     fn guardar_curva(self: &Rc<Self>) {
@@ -822,9 +907,16 @@ impl Ventana {
             }
         });
 
+        // Barra de título con el menú de perfiles a la izquierda (FR-31).
+        let barra = gtk::HeaderBar::new();
+        let (menu_perfil, lista_perfiles) = self.menu_de_perfiles();
+        barra.pack_start(&menu_perfil);
+        ventana.set_titlebar(Some(&barra));
         ventana.set_child(Some(&caja));
         Controles {
             ventana,
+            menu_perfil,
+            lista_perfiles,
             eq,
             opciones: RefCell::default(),
             estado_eq,

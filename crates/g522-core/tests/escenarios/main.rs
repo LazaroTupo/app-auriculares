@@ -9,12 +9,14 @@ mod conexion;
 mod extraer;
 mod falso;
 mod parametrico;
+mod perfiles;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use cucumber::World as _;
+use g522_core::ajustes::ErrorDePerfil;
 use g522_core::almacen::Almacen;
 use g522_core::battery::{Aviso, TrayView};
 use g522_core::compat::Compatibility;
@@ -30,7 +32,7 @@ use falso::FakeRunner;
 /// Historias construidas: sus escenarios tienen que pasar. US-04 se comprueba a mano.
 const CONSTRUIDAS: &[&str] = &[
     "US-01", "US-02", "US-03", "US-05", "US-06", "US-07", "US-08", "US-09", "US-10", "US-11",
-    "US-12", "US-21", "US-22",
+    "US-12", "US-13", "US-21", "US-22",
 ];
 
 /// Una carpeta temporal para lo que guarda un escenario, que se borra al terminar.
@@ -81,6 +83,10 @@ pub struct Mundo {
     pub parametrico_editado: Option<Parametrico>,
     /// Cuántas llamadas había recibido headsetcontrol antes de un paso.
     pub llamadas_antes: usize,
+    /// El último perfil nombrado en un paso.
+    pub perfil: Option<String>,
+    /// Lo que respondió el coordinador a la última orden sobre un perfil.
+    pub resultado_perfil: Option<Result<String, ErrorDePerfil>>,
     /// La última curva propia nombrada en un paso.
     pub curva: Option<String>,
     /// La carpeta donde el coordinador guarda los ajustes; sin ella no guarda nada.

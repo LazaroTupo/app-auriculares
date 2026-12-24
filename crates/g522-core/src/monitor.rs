@@ -5,7 +5,7 @@
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
-use crate::ajustes::Ajustes;
+use crate::ajustes::{Ajustes, ErrorDePerfil};
 use crate::almacen::Almacen;
 use crate::battery::{Aviso, Avisos, BatteryMonitor, TrayView};
 use crate::connection::{Connection, Lectura};
@@ -46,6 +46,8 @@ pub enum Orden {
     BorrarCurva(String),
     /// Ver el ecualizador en la vista paramétrica (`true`) o en la de 10 bandas (RULE-19, RULE-20).
     CambiarVista(bool),
+    /// Guardar los ajustes actuales como un perfil nuevo, que queda activo (FR-26).
+    CrearPerfil(String),
 }
 
 /// De dónde llegan las órdenes mientras el coordinador espera a la siguiente consulta.
@@ -89,7 +91,7 @@ pub enum Evento {
     /// Hay que avisar de batería baja.
     Aviso(Aviso),
     /// Los ajustes cambiaron: la ventana tiene que mostrar esto.
-    Ajustes(Ajustes),
+    Ajustes(Box<Ajustes>),
 }
 
 #[derive(Debug)]
@@ -207,6 +209,13 @@ impl<E: Engine> Monitor<E> {
         }
     }
 
+    /// Crea un perfil con los ajustes actuales, lo deja activo y lo guarda (FR-26).
+    pub fn crear_perfil(&mut self, nombre: &str) -> Result<String, ErrorDePerfil> {
+        let creado = self.ajustes.crear_perfil(nombre)?;
+        self.guardar();
+        Ok(creado)
+    }
+
     pub fn borrar_curva(&mut self, nombre: &str) {
         self.ajustes.curvas_mut().borrar(nombre);
         self.guardar();
@@ -227,6 +236,9 @@ impl<E: Engine> Monitor<E> {
             }
             Orden::BorrarCurva(nombre) => self.borrar_curva(&nombre),
             Orden::CambiarVista(parametrica) => self.cambiar_vista(parametrica),
+            Orden::CrearPerfil(nombre) => {
+                let _ = self.crear_perfil(&nombre);
+            }
         }
     }
 
@@ -242,7 +254,7 @@ impl<E: Engine> Monitor<E> {
     ) {
         // Con ajustes guardados, la ventana los recibe nada más arrancar.
         if self.almacen.is_some() {
-            al_suceder(Evento::Ajustes(self.ajustes.clone()));
+            al_suceder(Evento::Ajustes(Box::new(self.ajustes.clone())));
         }
         while seguir() {
             let paso = self.step(reloj.now());
@@ -253,11 +265,11 @@ impl<E: Engine> Monitor<E> {
                 al_suceder(Evento::Aviso(aviso));
             }
             if paso.ajustes_cambiados {
-                al_suceder(Evento::Ajustes(self.ajustes.clone()));
+                al_suceder(Evento::Ajustes(Box::new(self.ajustes.clone())));
             }
             if let Some(orden) = buzon.esperar(paso.espera) {
                 self.atender(orden);
-                al_suceder(Evento::Ajustes(self.ajustes.clone()));
+                al_suceder(Evento::Ajustes(Box::new(self.ajustes.clone())));
             }
         }
     }
@@ -482,6 +494,7 @@ mod tests {
     fn con_almacen_arranca_con_lo_guardado() {
         let carpeta = Carpeta::nueva();
         let mut guardados = Ajustes::default();
+        guardados.poner_perfil_activo(Some(crate::ajustes::PERFIL_INICIAL.into()));
         guardados.poner(Setting::InactiveTime(30), Estado::Aplicado);
         carpeta.almacen().guardar(&guardados).unwrap();
         let m = monitor(FakeRunner::default()).con_almacen(carpeta.almacen());
@@ -526,6 +539,25 @@ mod tests {
             "{:?}",
             eventos.borrow()
         );
+    }
+
+    #[test]
+    fn crear_un_perfil_lo_guarda_activo() {
+        let carpeta = Carpeta::nueva();
+        let mut m = monitor(FakeRunner::default()).con_almacen(carpeta.almacen());
+        assert_eq!(m.crear_perfil("Juegos"), Ok("Juegos".into()));
+        assert_eq!(m.crear_perfil("Juegos"), Err(ErrorDePerfil::Repetido));
+        assert_eq!(carpeta.almacen().cargar().perfil_activo(), Some("Juegos"));
+    }
+
+    #[test]
+    fn run_atiende_la_orden_de_crear_un_perfil() {
+        let falso = FakeRunner::json(&con_bateria_al(47));
+        let (eventos, _) = una_vuelta(falso, vec![Orden::CrearPerfil("Juegos".into())]);
+        let Some(Evento::Ajustes(ajustes)) = eventos.last() else {
+            panic!("faltan los ajustes: {eventos:?}");
+        };
+        assert_eq!(ajustes.perfil_activo(), Some("Juegos"));
     }
 
     #[test]

@@ -31,10 +31,40 @@ impl Estado {
     }
 }
 
-/// El valor elegido de cada ajuste y su estado, y las curvas propias del ecualizador.
+/// El perfil que existe desde el primer ajuste que se cambia, si no había ninguno (RULE-11).
+pub const PERFIL_INICIAL: &str = "Predeterminado";
+
+/// Por qué no se puede hacer algo con un perfil.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum ErrorDePerfil {
+    #[error("Escribe un nombre.")]
+    Vacio,
+    #[error("Ya hay un perfil con ese nombre.")]
+    Repetido,
+    #[error("Es el perfil activo: antes de borrarlo, activa otro.")]
+    EsElActivo,
+    #[error("Ese perfil no existe.")]
+    NoExiste,
+}
+
+/// Los valores de un perfil que no es el activo (RULE-14).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PerfilGuardado {
+    pub valores: BTreeMap<Clave, Setting>,
+    /// El último valor de 10 bandas del perfil (RULE-20).
+    pub ultima_de_bandas: Option<Setting>,
+}
+
+/// Los ajustes del perfil activo (el valor elegido de cada uno y su estado), los demás perfiles y
+/// las curvas propias del ecualizador, que son de todos los perfiles.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Ajustes {
     valores: BTreeMap<Clave, (Setting, Estado)>,
+    /// El nombre del perfil activo: sus valores son los de arriba (FR-30). `None` hasta el primer
+    /// cambio (RULE-11).
+    activo: Option<String>,
+    /// Los demás perfiles, con nombres únicos (RULE-13).
+    otros: BTreeMap<String, PerfilGuardado>,
     curvas: Curvas,
     /// El último valor de 10 bandas (preset o curva), para volver a él desde el paramétrico
     /// (RULE-20).
@@ -52,9 +82,92 @@ impl Ajustes {
         &mut self.curvas
     }
 
-    /// Elige un valor: queda pendiente hasta que headsetcontrol confirme que se aplicó.
-    /// El valor al que se vuelve desde el paramétrico: el último de 10 bandas, o la curva plana si
-    /// no hubo ninguno (RULE-20).
+    /// El nombre del perfil activo, si ya hay uno.
+    pub fn perfil_activo(&self) -> Option<&str> {
+        self.activo.as_deref()
+    }
+
+    /// Los nombres de todos los perfiles, en orden alfabético.
+    pub fn nombres_de_perfiles(&self) -> Vec<String> {
+        let mut nombres: Vec<String> = self
+            .otros
+            .keys()
+            .cloned()
+            .chain(self.activo.clone())
+            .collect();
+        nombres.sort();
+        nombres
+    }
+
+    /// Comprueba un nombre de perfil y lo devuelve sin espacios a los lados. `actual` es el nombre
+    /// que tiene ahora el perfil, al renombrarlo.
+    pub fn validar_nombre_de_perfil(
+        &self,
+        nombre: &str,
+        actual: Option<&str>,
+    ) -> Result<String, ErrorDePerfil> {
+        let limpio = nombre.trim();
+        if limpio.is_empty() {
+            return Err(ErrorDePerfil::Vacio);
+        }
+        let existe = self.otros.contains_key(limpio) || self.activo.as_deref() == Some(limpio);
+        if existe && actual != Some(limpio) {
+            return Err(ErrorDePerfil::Repetido);
+        }
+        Ok(limpio.to_string())
+    }
+
+    /// Crea un perfil con los ajustes actuales y lo deja activo (FR-26). El que estaba activo se
+    /// queda con los mismos ajustes.
+    pub fn crear_perfil(&mut self, nombre: &str) -> Result<String, ErrorDePerfil> {
+        let nombre = self.validar_nombre_de_perfil(nombre, None)?;
+        if let Some(anterior) = self.activo.take() {
+            let copia = self.instantanea();
+            self.otros.insert(anterior, copia);
+        }
+        self.activo = Some(nombre.clone());
+        Ok(nombre)
+    }
+
+    /// Los valores del perfil activo, para guardarlos como un perfil más.
+    fn instantanea(&self) -> PerfilGuardado {
+        PerfilGuardado {
+            valores: self
+                .valores
+                .iter()
+                .map(|(clave, (valor, _))| (*clave, *valor))
+                .collect(),
+            ultima_de_bandas: self.ultima_de_bandas,
+        }
+    }
+
+    /// Los demás perfiles, para guardarlos.
+    pub fn otros_perfiles(&self) -> impl Iterator<Item = (&str, &PerfilGuardado)> + '_ {
+        self.otros
+            .iter()
+            .map(|(nombre, perfil)| (nombre.as_str(), perfil))
+    }
+
+    /// Pone el nombre del perfil activo, tal como estaba guardado.
+    pub fn poner_perfil_activo(&mut self, nombre: Option<String>) {
+        self.activo = nombre;
+    }
+
+    /// Pone un perfil que no es el activo, tal como estaba guardado.
+    pub fn poner_otro_perfil(&mut self, nombre: &str, perfil: PerfilGuardado) {
+        self.otros.insert(nombre.to_string(), perfil);
+    }
+
+    /// Los ajustes que guarda un perfil, el activo o cualquiera de los demás.
+    pub fn ajustes_de_perfil(&self, nombre: &str) -> Option<Vec<Setting>> {
+        if self.activo.as_deref() == Some(nombre) {
+            return Some(self.instantanea().valores.into_values().collect());
+        }
+        self.otros
+            .get(nombre)
+            .map(|perfil| perfil.valores.values().copied().collect())
+    }
+
     /// Recuerda un valor de 10 bandas (RULE-20), y con un ajuste paramétrico pasa a la vista
     /// paramétrica, la única en la que se puede ver (RULE-21).
     fn al_cambiar_ecualizador(&mut self, ajuste: Setting) {
@@ -72,6 +185,8 @@ impl Ajustes {
         self.vista_parametrica = parametrica;
     }
 
+    /// El valor al que se vuelve desde el paramétrico: el último de 10 bandas, o la curva plana si
+    /// no hubo ninguno (RULE-20).
     pub fn de_vuelta_a_bandas(&self) -> Setting {
         self.ultima_de_bandas
             .unwrap_or(Setting::EqualizerCurve([0.0; 10]))
@@ -91,7 +206,11 @@ impl Ajustes {
         }
     }
 
+    /// Elige un valor: queda pendiente hasta que headsetcontrol confirme que se aplicó.
     pub fn elegir(&mut self, ajuste: Setting) {
+        if self.activo.is_none() {
+            self.activo = Some(PERFIL_INICIAL.into());
+        }
         self.al_cambiar_ecualizador(ajuste);
         self.valores
             .insert(ajuste.clave(), (ajuste, Estado::Pendiente));
@@ -284,6 +403,61 @@ mod tests {
         assert_eq!(
             ajustes.ultima_de_bandas(),
             Some(Setting::EqualizerCurve([2.0; 10]))
+        );
+    }
+
+    fn de_perfil(ajustes: &Ajustes, nombre: &str) -> Vec<Setting> {
+        ajustes.ajustes_de_perfil(nombre).expect("el perfil existe")
+    }
+
+    #[test]
+    fn sin_cambios_no_hay_perfil_activo() {
+        let ajustes = Ajustes::default();
+        assert_eq!(ajustes.perfil_activo(), None);
+        assert!(ajustes.nombres_de_perfiles().is_empty());
+    }
+
+    #[test]
+    fn el_primer_cambio_crea_el_perfil_predeterminado() {
+        let mut ajustes = Ajustes::default();
+        ajustes.elegir(Setting::Sidetone(3));
+        assert_eq!(ajustes.perfil_activo(), Some(PERFIL_INICIAL));
+        assert_eq!(ajustes.nombres_de_perfiles(), [PERFIL_INICIAL]);
+    }
+
+    #[test]
+    fn crear_un_perfil_lo_deja_activo_con_los_ajustes_actuales() {
+        let mut ajustes = Ajustes::default();
+        ajustes.elegir(Setting::EqualizerPreset(3));
+        ajustes.elegir(Setting::Sidetone(3));
+        assert_eq!(ajustes.crear_perfil("  Juegos "), Ok("Juegos".into()));
+        assert_eq!(ajustes.perfil_activo(), Some("Juegos"));
+        assert_eq!(ajustes.nombres_de_perfiles(), ["Juegos", PERFIL_INICIAL]);
+        let juegos = de_perfil(&ajustes, "Juegos");
+        assert!(juegos.contains(&Setting::EqualizerPreset(3)));
+        assert!(juegos.contains(&Setting::Sidetone(3)));
+        assert_eq!(de_perfil(&ajustes, PERFIL_INICIAL), juegos);
+    }
+
+    #[test]
+    fn un_cambio_se_guarda_solo_en_el_perfil_activo() {
+        let mut ajustes = Ajustes::default();
+        ajustes.elegir(Setting::Sidetone(3));
+        ajustes.crear_perfil("Juegos").unwrap();
+        ajustes.elegir(Setting::Sidetone(5));
+        assert!(de_perfil(&ajustes, "Juegos").contains(&Setting::Sidetone(5)));
+        assert!(de_perfil(&ajustes, PERFIL_INICIAL).contains(&Setting::Sidetone(3)));
+    }
+
+    #[test]
+    fn un_nombre_de_perfil_vacio_o_repetido_no_vale() {
+        let mut ajustes = Ajustes::default();
+        ajustes.crear_perfil("Juegos").unwrap();
+        assert_eq!(ajustes.crear_perfil("Juegos"), Err(ErrorDePerfil::Repetido));
+        assert_eq!(ajustes.crear_perfil("   "), Err(ErrorDePerfil::Vacio));
+        assert_eq!(
+            ErrorDePerfil::Repetido.to_string(),
+            "Ya hay un perfil con ese nombre."
         );
     }
 

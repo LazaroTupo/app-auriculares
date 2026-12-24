@@ -55,7 +55,7 @@ fn arrancar_coordinador(
                     }
                     Evento::Aviso(aviso) => avisos::mostrar(&aviso),
                     Evento::Ajustes(ajustes) => {
-                        let _ = a_la_ventana.send_blocking(ajustes);
+                        let _ = a_la_ventana.send_blocking(*ajustes);
                     }
                 },
                 || !bandeja.is_closed(),
