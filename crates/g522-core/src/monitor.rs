@@ -83,7 +83,7 @@ impl Buzon for Receiver<Orden> {
 }
 
 /// El resultado de una consulta.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Paso {
     /// La nueva vista del icono, si cambió.
     pub vista: Option<TrayView>,
@@ -91,8 +91,10 @@ pub struct Paso {
     pub aviso: Option<Aviso>,
     /// Cuánto esperar hasta la siguiente consulta.
     pub espera: Duration,
-    /// Lo leído de los auriculares cambió los ajustes (el sidetone, FR-19).
+    /// Los ajustes cambiaron: se leyó el sidetone (FR-19) o se volvió a aplicar el perfil.
     pub ajustes_cambiados: bool,
+    /// Los ajustes que no se aplicaron al volver a aplicar el perfil, ni en el reintento (FR-39).
+    pub no_aplicados: Vec<Clave>,
 }
 
 /// Lo que el coordinador manda al resto de la aplicación.
@@ -106,6 +108,8 @@ pub enum Evento {
     Ajustes(Box<Ajustes>),
     /// El resultado de exportar o importar, para mostrarlo en la ventana.
     Informe(Informe),
+    /// Hay que avisar de los ajustes que siguen sin aplicarse tras el reintento (FR-39).
+    NoAplicados(Vec<Clave>),
 }
 
 /// Lo que la ventana le cuenta al usuario tras exportar o importar.
@@ -158,37 +162,61 @@ impl<E: Engine> Monitor<E> {
         // apunta: se impone el perfil (RULE-15).
         let recien_conectados = conectados && self.conectados != Some(true);
         self.conectados = Some(conectados);
-        let ajustes_cambiados = if recien_conectados && self.ajustes.perfil_activo().is_some() {
-            self.reaplicar()
-        } else {
-            let leido = lectura
-                .sidetone
-                .is_some_and(|paso| self.ajustes.leido(Setting::Sidetone(paso)));
-            if leido {
-                self.guardar();
-            }
-            leido
-        };
+        let (ajustes_cambiados, no_aplicados) =
+            if recien_conectados && self.ajustes.perfil_activo().is_some() {
+                match self.reaplicar() {
+                    Some(no_aplicados) => (true, no_aplicados),
+                    None => (false, Vec::new()),
+                }
+            } else {
+                let leido = lectura
+                    .sidetone
+                    .is_some_and(|paso| self.ajustes.leido(Setting::Sidetone(paso)));
+                if leido {
+                    self.guardar();
+                }
+                (leido, Vec::new())
+            };
         Paso {
             vista: self.bateria.update(conexion, ahora),
             aviso: self.avisos.revisar(conexion),
             espera,
             ajustes_cambiados,
+            no_aplicados,
         }
     }
 
     /// Vuelve a aplicar todos los ajustes del perfil activo, incluidos los pendientes, en una
-    /// sola llamada (FR-35, FR-37). Sin perfil no envía nada (RULE-16). Devuelve si envió algo.
-    pub fn reaplicar(&mut self) -> bool {
+    /// sola llamada (FR-35, FR-37). Sin perfil no envía nada (RULE-16) y devuelve `None`; si no,
+    /// devuelve los ajustes que no se aplicaron.
+    pub fn reaplicar(&mut self) -> Option<Vec<Clave>> {
         let enviar = self.ajustes.para_reaplicar();
         if enviar.is_empty() {
-            return false;
+            return None;
         }
-        if let Ok(resultados) = self.engine.apply(&enviar) {
-            self.ajustes.registrar(&resultados);
+        let mut fallidos = self.enviar_y_registrar(&enviar);
+        // Lo que falla se reintenta una vez (FR-38); lo que siga fallando queda pendiente.
+        if !fallidos.is_empty() {
+            fallidos = self.enviar_y_registrar(&fallidos);
         }
         self.guardar();
-        true
+        Some(fallidos.iter().map(|ajuste| ajuste.clave()).collect())
+    }
+
+    /// Envía los ajustes y apunta los aplicados. Devuelve los que no se aplicaron: todos, si
+    /// headsetcontrol no responde.
+    fn enviar_y_registrar(&mut self, ajustes: &[Setting]) -> Vec<Setting> {
+        match self.engine.apply(ajustes) {
+            Ok(resultados) => {
+                self.ajustes.registrar(&resultados);
+                resultados
+                    .iter()
+                    .filter(|r| !r.applied)
+                    .map(|r| r.setting)
+                    .collect()
+            }
+            Err(_) => ajustes.to_vec(),
+        }
     }
 
     pub fn view(&self) -> Option<TrayView> {
@@ -372,6 +400,9 @@ impl<E: Engine> Monitor<E> {
             if paso.ajustes_cambiados {
                 al_suceder(Evento::Ajustes(Box::new(self.ajustes.clone())));
             }
+            if !paso.no_aplicados.is_empty() {
+                al_suceder(Evento::NoAplicados(paso.no_aplicados));
+            }
             if let Some(orden) = buzon.esperar(paso.espera) {
                 if let Some(informe) = self.atender(orden) {
                     al_suceder(Evento::Informe(informe));
@@ -379,6 +410,34 @@ impl<E: Engine> Monitor<E> {
                 al_suceder(Evento::Ajustes(Box::new(self.ajustes.clone())));
             }
         }
+    }
+}
+
+/// El aviso del escritorio con los ajustes que no se aplicaron al volver a aplicar el perfil
+/// (FR-39).
+pub fn aviso_de_no_aplicados(claves: &[Clave]) -> Informe {
+    let nombres: Vec<&str> = claves.iter().map(|c| c.nombre()).collect();
+    let lista = match nombres.split_last() {
+        Some((ultimo, [])) => (*ultimo).to_string(),
+        Some((ultimo, antes)) => format!("{} y {ultimo}", antes.join(", ")),
+        None => String::new(),
+    };
+    let mut letras = lista.chars();
+    let lista: String = letras
+        .next()
+        .map(|primera| primera.to_uppercase().chain(letras).collect())
+        .unwrap_or_default();
+    let plural = claves.len() > 1 || claves.first().is_some_and(|c| c.es_plural());
+    let (aplico, queda, volvera) = if plural {
+        ("aplicaron", "Quedan pendientes", "volverán")
+    } else {
+        ("aplicó", "Queda pendiente", "volverá")
+    };
+    Informe {
+        titulo: "Ajustes sin aplicar".into(),
+        detalle: format!(
+            "{lista} no se {aplico}. {queda} y se {volvera} a aplicar al reconectar los auriculares."
+        ),
     }
 }
 
@@ -704,6 +763,118 @@ mod tests {
         }
         assert_eq!(m.engine.runner().llamadas.borrow().len(), 3);
         assert_eq!(m.ajustes().perfil_activo(), None);
+    }
+
+    #[test]
+    fn lo_que_falla_al_reaplicar_se_reintenta_una_vez() {
+        let carpeta = Carpeta::nueva();
+        guardado_con_juegos(&carpeta);
+        let falso = FakeRunner::json(&con_bateria_al(47))
+            .y_luego(&respuesta_de_aplicar(&[
+                ("CAP_EQUALIZER_PRESET", true),
+                ("CAP_SIDETONE", false),
+            ]))
+            .y_luego(&respuesta_de_aplicar(&[("CAP_SIDETONE", true)]));
+        let mut m = monitor(falso).con_almacen(carpeta.almacen());
+        let paso = m.step(Instant::now());
+        assert_eq!(paso.no_aplicados, []);
+        let llamadas = m.engine.runner().llamadas.borrow().clone();
+        assert_eq!(
+            llamadas.len(),
+            3,
+            "consulta, aplicar y reintento: {llamadas:?}"
+        );
+        assert!(llamadas[2].iter().any(|a| a == "-s"), "{llamadas:?}");
+        assert!(!llamadas[2].iter().any(|a| a == "-p"), "solo lo que falló");
+        assert_eq!(m.ajustes().estado(Clave::Sidetone), Estado::Aplicado);
+        assert_eq!(m.ajustes().estado(Clave::Ecualizador), Estado::Aplicado);
+    }
+
+    #[test]
+    fn lo_que_sigue_fallando_tras_el_reintento_queda_pendiente_y_se_avisa() {
+        let carpeta = Carpeta::nueva();
+        guardado_con_juegos(&carpeta);
+        let falso = FakeRunner::json(&con_bateria_al(47))
+            .y_luego(&respuesta_de_aplicar(&[
+                ("CAP_EQUALIZER_PRESET", true),
+                ("CAP_SIDETONE", false),
+            ]))
+            .y_luego(&respuesta_de_aplicar(&[("CAP_SIDETONE", false)]));
+        let mut m = monitor(falso).con_almacen(carpeta.almacen());
+        let paso = m.step(Instant::now());
+        assert_eq!(paso.no_aplicados, [Clave::Sidetone]);
+        assert_eq!(m.ajustes().estado(Clave::Sidetone), Estado::Pendiente);
+        assert_eq!(m.ajustes().estado(Clave::Ecualizador), Estado::Aplicado);
+        assert_eq!(
+            m.engine.runner().llamadas.borrow().len(),
+            3,
+            "un solo reintento"
+        );
+    }
+
+    #[test]
+    fn si_headsetcontrol_no_responde_al_reaplicar_se_reintenta_todo() {
+        let carpeta = Carpeta::nueva();
+        guardado_con_juegos(&carpeta);
+        let falso = FakeRunner::json(&con_bateria_al(47));
+        falso
+            .respuestas
+            .borrow_mut()
+            .extend([Err(RunError::TimedOut), Err(RunError::TimedOut)]);
+        let mut m = monitor(falso).con_almacen(carpeta.almacen());
+        let paso = m.step(Instant::now());
+        assert_eq!(paso.no_aplicados, [Clave::Ecualizador, Clave::Sidetone]);
+        assert_eq!(m.ajustes().estado(Clave::Ecualizador), Estado::Pendiente);
+    }
+
+    #[test]
+    fn run_avisa_de_los_ajustes_que_no_se_aplicaron() {
+        let carpeta = Carpeta::nueva();
+        guardado_con_juegos(&carpeta);
+        let falso = FakeRunner::json(&con_bateria_al(47))
+            .y_luego(&respuesta_de_aplicar(&[
+                ("CAP_EQUALIZER_PRESET", true),
+                ("CAP_SIDETONE", false),
+            ]))
+            .y_luego(&respuesta_de_aplicar(&[("CAP_SIDETONE", false)]));
+        let reloj = RelojFalso::con([]);
+        let eventos = RefCell::new(Vec::new());
+        let vueltas = Cell::new(0);
+        monitor(falso).con_almacen(carpeta.almacen()).run(
+            &reloj,
+            &reloj,
+            |e| eventos.borrow_mut().push(e),
+            || {
+                vueltas.set(vueltas.get() + 1);
+                vueltas.get() <= 1
+            },
+        );
+        let eventos = eventos.into_inner();
+        assert!(
+            eventos.contains(&Evento::NoAplicados(vec![Clave::Sidetone])),
+            "{eventos:?}"
+        );
+    }
+
+    #[test]
+    fn el_aviso_dice_que_ajustes_no_se_aplicaron() {
+        let luces = aviso_de_no_aplicados(&[Clave::Luces]);
+        assert_eq!(luces.titulo, "Ajustes sin aplicar");
+        assert_eq!(
+            luces.detalle,
+            "Las luces no se aplicaron. Quedan pendientes y se volverán a aplicar al \
+             reconectar los auriculares."
+        );
+        assert_eq!(
+            aviso_de_no_aplicados(&[Clave::Sidetone]).detalle,
+            "El sidetone no se aplicó. Queda pendiente y se volverá a aplicar al reconectar \
+             los auriculares."
+        );
+        assert!(
+            aviso_de_no_aplicados(&[Clave::Ecualizador, Clave::Sidetone, Clave::Luces])
+                .detalle
+                .starts_with("El ecualizador, el sidetone y las luces no se aplicaron.")
+        );
     }
 
     #[test]

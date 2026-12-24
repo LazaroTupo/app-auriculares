@@ -251,7 +251,7 @@ pub(crate) mod tests {
     /// Runner falso: devuelve respuestas preparadas y apunta cada llamada.
     #[derive(Default)]
     pub(crate) struct FakeRunner {
-        respuestas: RefCell<VecDeque<Result<RunOutput, RunError>>>,
+        pub(crate) respuestas: RefCell<VecDeque<Result<RunOutput, RunError>>>,
         pub(crate) llamadas: RefCell<Vec<Vec<String>>>,
     }
 

@@ -26,14 +26,14 @@ use g522_core::ecualizador::Curva;
 use g522_core::engine::{Device, HeadsetControlEngine, Outcome};
 use g522_core::monitor::Monitor;
 use g522_core::parametrico::Parametrico;
-use g522_core::settings::Setting;
+use g522_core::settings::{Clave, Setting};
 
 use falso::FakeRunner;
 
 /// Historias construidas: sus escenarios tienen que pasar. US-04 se comprueba a mano.
 const CONSTRUIDAS: &[&str] = &[
     "US-01", "US-02", "US-03", "US-05", "US-06", "US-07", "US-08", "US-09", "US-10", "US-11",
-    "US-12", "US-13", "US-14", "US-15", "US-16", "US-17", "US-18", "US-21", "US-22",
+    "US-12", "US-13", "US-14", "US-15", "US-16", "US-17", "US-18", "US-19", "US-21", "US-22",
 ];
 
 /// Una carpeta temporal para lo que guarda un escenario, que se borra al terminar.
@@ -119,6 +119,8 @@ pub struct Mundo {
     pub arranque: Option<reaplicacion::Arranque>,
     /// Si los G522 están encendidos y al alcance del receptor.
     pub encendidos: bool,
+    /// Cada aviso de ajustes que no se aplicaron al volver a aplicar el perfil.
+    pub no_aplicados: Vec<Vec<Clave>>,
     /// Reloj simulado: un instante de partida y lo que ha avanzado desde entonces.
     inicio: Option<Instant>,
     transcurrido: Duration,
@@ -163,6 +165,9 @@ impl Mundo {
         let paso = self.coordinador().step(ahora);
         self.cambios.extend(paso.vista);
         self.avisos.extend(paso.aviso);
+        if !paso.no_aplicados.is_empty() {
+            self.no_aplicados.push(paso.no_aplicados);
+        }
     }
 
     pub fn vista(&self) -> TrayView {

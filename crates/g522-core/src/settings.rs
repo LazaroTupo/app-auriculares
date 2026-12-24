@@ -96,6 +96,25 @@ pub enum Clave {
     LedMicrofono,
 }
 
+impl Clave {
+    /// Cómo se nombra el ajuste en un texto, con su artículo: "las luces".
+    pub fn nombre(self) -> &'static str {
+        match self {
+            Self::Ecualizador => "el ecualizador",
+            Self::Sidetone => "el sidetone",
+            Self::ApagadoAutomatico => "el apagado automático",
+            Self::Luces => "las luces",
+            Self::AvisosDeVoz => "los avisos de voz",
+            Self::LedMicrofono => "el LED de silencio del micrófono",
+        }
+    }
+
+    /// Si su nombre va en plural, para concordar el verbo.
+    pub fn es_plural(self) -> bool {
+        matches!(self, Self::Luces | Self::AvisosDeVoz)
+    }
+}
+
 /// headsetcontrol recibe el sidetone de 0 a 128; el auricular guarda 10 pasos (0–9).
 fn sidetone_en_escala_128(nivel: u8) -> u32 {
     (f32::from(nivel) * 128.0 / 9.0).round() as u32

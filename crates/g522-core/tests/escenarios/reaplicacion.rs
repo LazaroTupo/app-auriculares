@@ -6,13 +6,13 @@ use std::path::{Path, PathBuf};
 use cucumber::{given, then, when};
 use g522_core::ajustes::Estado;
 use g522_core::engine::RunError;
-use g522_core::monitor::ESPERA_DESCONECTADOS;
+use g522_core::monitor::{ESPERA_DESCONECTADOS, aviso_de_no_aplicados};
 use g522_core::settings::{Clave, Setting};
 
-use crate::Mundo;
 use crate::ajustes::opciones_esperadas;
 use crate::falso::muestra;
 use crate::perfiles::{con_juegos_y_peliculas, recibio_en_una_llamada, todo_con_exito};
+use crate::{CarpetaTemporal, Mundo};
 
 /// Lo que el paquete instala para arrancar con la sesión.
 #[derive(Debug, Default)]
@@ -267,4 +267,106 @@ fn no_se_envia_nada(m: &mut Mundo) {
         .filter(|l| !l.iter().any(|a| a == "-b"))
         .collect();
     assert!(aplicar.is_empty(), "{aplicar:?}");
+}
+
+// US-19 · Reintentar y avisar de fallos
+
+/// La capacidad de headsetcontrol y la clave de un ajuste nombrado en un escenario.
+fn ajuste_nombrado(nombre: &str) -> (&'static str, Clave) {
+    match nombre {
+        "el sidetone" => ("CAP_SIDETONE", Clave::Sidetone),
+        "las luces" => ("CAP_LIGHTS", Clave::Luces),
+        otro => panic!("ajuste sin preparar en los escenarios: {otro}"),
+    }
+}
+
+/// La respuesta de los G522 a una llamada que aplica estas capacidades, con el resultado de
+/// cada una: la respuesta real a un preset, con sus `actions` cambiadas.
+fn respuesta_con(resultados: &[(&str, bool)]) -> String {
+    let mut json: serde_json::Value =
+        serde_json::from_str(&muestra("g522-preset-aplicar")).expect("la muestra es JSON");
+    json["actions"] = resultados
+        .iter()
+        .map(|(capacidad, aplicada)| {
+            serde_json::json!({
+                "capability": capacidad,
+                "device": "Logitech G522 LIGHTSPEED",
+                "status": if *aplicada { "success" } else { "failure" },
+            })
+        })
+        .collect();
+    json.to_string()
+}
+
+#[given("los G522 acaban de reconectarse")]
+fn acaban_de_reconectarse(m: &mut Mundo) {
+    // Juegos, activo, con el preset 3, el sidetone en 3 y las luces apagadas. La aplicación veía
+    // los G522 apagados; la consulta que los ve volver es la del paso siguiente.
+    let carpeta = CarpetaTemporal::nueva();
+    carpeta.escribir_perfiles(&serde_json::json!({
+        "version": 1,
+        "perfil_activo": "Juegos",
+        "perfiles": {
+            "Juegos": {
+                "ecualizador": { "tipo": "preset", "numero": 3 },
+                "sidetone": 3,
+                "luces": false
+            }
+        }
+    }));
+    m.carpeta = Some(carpeta);
+    m.monitor = None;
+    consultar(m, false);
+}
+
+#[when(
+    regex = r"^(el sidetone|las luces) fallan? al aplicarse y (funciona|también) en el reintento$"
+)]
+fn falla_al_aplicarse(m: &mut Mundo, nombre: String, reintento: String) {
+    let (capacidad, _) = ajuste_nombrado(&nombre);
+    m.falso
+        .responder_json(&muestra("g522-success-battery_available"), true);
+    let primera: Vec<(&str, bool)> = ["CAP_EQUALIZER_PRESET", "CAP_SIDETONE", "CAP_LIGHTS"]
+        .into_iter()
+        .map(|c| (c, c != capacidad))
+        .collect();
+    m.falso.responder_json(&respuesta_con(&primera), true);
+    m.falso.responder_json(
+        &respuesta_con(&[(capacidad, reintento == "funciona")]),
+        true,
+    );
+    m.llamadas_antes = m.falso.llamadas().len();
+    m.avanzar(1);
+    m.consultar_bateria();
+    assert!(
+        m.falso.sin_respuestas(),
+        "se aplicó una vez y se reintentó una vez"
+    );
+}
+
+#[then(regex = r"^(el sidetone|las luces) se muestran? (aplicado|pendientes)$")]
+fn se_muestra(m: &mut Mundo, nombre: String, estado: String) {
+    let (_, clave) = ajuste_nombrado(&nombre);
+    let esperado = if estado == "aplicado" {
+        Estado::Aplicado
+    } else {
+        Estado::Pendiente
+    };
+    assert_eq!(m.coordinador().ajustes().estado(clave), esperado);
+}
+
+#[then("no aparece ninguna notificación")]
+fn ninguna_notificacion(m: &mut Mundo) {
+    assert!(m.no_aplicados.is_empty(), "{:?}", m.no_aplicados);
+    assert!(m.avisos.is_empty(), "{:?}", m.avisos);
+}
+
+#[then(regex = r"^aparece una notificación que dice que (.+)$")]
+fn notificacion_que_dice(m: &mut Mundo, texto: String) {
+    let claves = m.no_aplicados.last().expect("apareció una notificación");
+    let aviso = aviso_de_no_aplicados(claves);
+    assert!(
+        aviso.detalle.to_lowercase().contains(&texto.to_lowercase()),
+        "esperaba «{texto}» en {aviso:?}"
+    );
 }

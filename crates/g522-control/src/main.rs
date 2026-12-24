@@ -62,6 +62,7 @@ fn arrancar_coordinador(
                         bandeja.update(|b| b.vista = Some(vista));
                     }
                     Evento::Aviso(aviso) => avisos::mostrar(&aviso),
+                    Evento::NoAplicados(claves) => avisos::mostrar_no_aplicados(&claves),
                     Evento::Ajustes(ajustes) => {
                         // El menú de la bandeja muestra los perfiles y el activo (FR-31).
                         let perfiles = ajustes.nombres_de_perfiles();

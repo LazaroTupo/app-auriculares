@@ -1,7 +1,10 @@
-//! US-07: notificaciones del escritorio cuando la batería baja del 20 % y del 10 % (FR-12), con
-//! notify-rust. Cuándo avisar lo decide la biblioteca (RULE-04); aquí solo se muestran.
+//! Notificaciones del escritorio, con notify-rust: la batería por debajo del 20 % y del 10 % (US-07,
+//! FR-12) y los ajustes que no se aplicaron al volver a aplicar el perfil (US-19, FR-39). Cuándo
+//! avisar y qué decir lo decide la biblioteca; aquí solo se muestran.
 
 use g522_core::battery::Aviso;
+use g522_core::monitor::aviso_de_no_aplicados;
+use g522_core::settings::Clave;
 
 /// Lo que dice y cómo se ve una notificación.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,9 +34,28 @@ pub fn notificacion_de(aviso: &Aviso) -> Notificacion {
     }
 }
 
+/// El aviso de los ajustes que no se aplicaron al volver a aplicar el perfil (FR-39).
+pub fn notificacion_de_no_aplicados(claves: &[Clave]) -> Notificacion {
+    let aviso = aviso_de_no_aplicados(claves);
+    Notificacion {
+        titulo: aviso.titulo,
+        cuerpo: aviso.detalle,
+        icono: "dialog-warning",
+        urgente: false,
+    }
+}
+
+/// Muestra el aviso de los ajustes que no se aplicaron (FR-39).
+pub fn mostrar_no_aplicados(claves: &[Clave]) {
+    enseñar(&notificacion_de_no_aplicados(claves));
+}
+
 /// Muestra la notificación del aviso. Si el escritorio no la acepta, queda solo en el registro.
 pub fn mostrar(aviso: &Aviso) {
-    let n = notificacion_de(aviso);
+    enseñar(&notificacion_de(aviso));
+}
+
+fn enseñar(n: &Notificacion) {
     let mut notificacion = notify_rust::Notification::new();
     notificacion
         .appname("G522 Control")
@@ -44,13 +66,22 @@ pub fn mostrar(aviso: &Aviso) {
         notificacion.urgency(notify_rust::Urgency::Critical);
     }
     if let Err(e) = notificacion.show() {
-        eprintln!("No se pudo mostrar el aviso de batería: {e}");
+        eprintln!("No se pudo mostrar el aviso «{}»: {e}", n.titulo);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn el_aviso_de_ajustes_sin_aplicar_dice_cuales() {
+        let n = notificacion_de_no_aplicados(&[Clave::Luces]);
+        assert_eq!(n.titulo, "Ajustes sin aplicar");
+        assert!(n.cuerpo.starts_with("Las luces no se aplicaron."), "{n:?}");
+        assert_eq!(n.icono, "dialog-warning");
+        assert!(!n.urgente);
+    }
 
     #[test]
     fn el_aviso_del_20_dice_el_nivel_y_que_los_cargues() {
