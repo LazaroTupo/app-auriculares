@@ -79,6 +79,8 @@ pub struct Mundo {
     pub curva_editada: Option<Curva>,
     /// Los filtros tal como quedan tras mover uno, sin enviarlos.
     pub parametrico_editado: Option<Parametrico>,
+    /// Cuántas llamadas había recibido headsetcontrol antes de un paso.
+    pub llamadas_antes: usize,
     /// La última curva propia nombrada en un paso.
     pub curva: Option<String>,
     /// La carpeta donde el coordinador guarda los ajustes; sin ella no guarda nada.

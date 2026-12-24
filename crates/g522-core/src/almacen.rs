@@ -129,9 +129,9 @@ impl Almacen {
         let Some(archivo) = leer::<ArchivoPerfiles>(&self.perfiles) else {
             return ajustes;
         };
-        let estados = leer::<ArchivoEstado>(&self.estado)
-            .map(|e| e.estados)
-            .unwrap_or_default();
+        let guardado = leer::<ArchivoEstado>(&self.estado);
+        let vista_parametrica = guardado.as_ref().is_some_and(|e| e.vista_parametrica);
+        let estados = guardado.map(|e| e.estados).unwrap_or_default();
         if let Some(perfil) = archivo.perfiles.get(&archivo.perfil_activo) {
             // Primero el último valor de 10 bandas; si el activo es de bandas, lo sustituye.
             if let Some(bandas) = perfil
@@ -151,6 +151,9 @@ impl Almacen {
                 ajustes.poner(ajuste, estado);
             }
         }
+        // Un ajuste paramétrico solo se puede ver en la vista paramétrica.
+        let parametrico = crate::ecualizador::es_parametrico(ajustes.valor(Clave::Ecualizador));
+        ajustes.poner_vista(vista_parametrica || parametrico);
         for (nombre, guardada) in archivo.curvas {
             let propia = match guardada {
                 CurvaGuardada::Bandas(curva) => {
@@ -202,6 +205,7 @@ impl Almacen {
             &a_json(&ArchivoEstado {
                 version: VERSION,
                 estados,
+                vista_parametrica: ajustes.vista_parametrica(),
             })?,
         )
     }
@@ -359,6 +363,9 @@ impl Ecualizador {
 struct ArchivoEstado {
     version: u32,
     estados: BTreeMap<Clave, Estado>,
+    /// La vista del ecualizador que eligió el usuario (RULE-19).
+    #[serde(default)]
+    vista_parametrica: bool,
 }
 
 #[cfg(test)]
@@ -570,6 +577,15 @@ pub(crate) mod tests {
         );
         std::fs::write(carpeta.0.join("config/perfiles.json"), json).unwrap();
         assert_eq!(carpeta.almacen().cargar().valor(Clave::Ecualizador), None);
+    }
+
+    #[test]
+    fn la_vista_elegida_se_conserva() {
+        let carpeta = Carpeta::nueva();
+        let mut ajustes = algunos_ajustes();
+        ajustes.poner_vista(true);
+        carpeta.almacen().guardar(&ajustes).unwrap();
+        assert!(carpeta.almacen().cargar().vista_parametrica());
     }
 
     #[test]

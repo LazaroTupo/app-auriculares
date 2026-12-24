@@ -4,16 +4,17 @@
 Epic: — · Serves: BR-02, BR-05 · Priority: Must · Version: 1.0.0
 
 ## What and why
-Un segundo modo del ecualizador en la ventana de ajustes: 10 filtros en los que se elige la frecuencia, la ganancia y el ancho (Q) de cada uno, sobre una gráfica de la curva resultante. Sirve para corregir el sonido con más precisión que con 10 bandas fijas. En los G522 es el mismo ecualizador que el de 10 bandas, así que se cambia de un modo a otro sin perder lo que suena (request 0004).
+Una segunda vista del ecualizador en la ventana de ajustes: 10 filtros en los que se elige la frecuencia, la ganancia y el ancho (Q) de cada uno, sobre una gráfica de la curva resultante. Sirve para corregir el sonido con más precisión que con 10 bandas fijas. En los G522 es el mismo ecualizador que el de 10 bandas, así que se cambia de una vista a otra sin perder lo que suena, y en la paramétrica los presets se ven con sus filtros exactos (requests 0004 y 0006).
 
 ## Functional requirements
 - FR-42: El sistema debe permitir ajustar el ecualizador paramétrico: 10 filtros de tipo peaking, cada uno con frecuencia entre 20 y 20 000 Hz, ganancia entre −6 y +6 dB en pasos de 0,5 dB, y Q entre 0,1 y 7,9 en pasos de 0,1.
-- FR-43: El sistema debe permitir pasar el ecualizador del modo de 10 bandas al paramétrico y volver.
+- FR-43: El sistema debe permitir ver y editar el ecualizador en la vista de 10 bandas o en la paramétrica, y cambiar de una a otra.
 - FR-44: El sistema debe dibujar la curva que resulta del ecualizador paramétrico, de 20 Hz a 20 kHz, y permitir mover cada filtro arrastrando su punto en ella.
 
 ## Business rules
-- RULE-19: Al pasar al modo paramétrico se parte de las 10 bandas que se ven, con sus frecuencias, sus ganancias y Q 0,7, para que el sonido no cambie.
-- RULE-20: Al volver del modo paramétrico a 10 bandas se aplica la última curva de 10 bandas, o la plana si no hubo ninguna.
+- RULE-19: Cambiar de vista no envía nada a los auriculares. La vista paramétrica muestra los filtros de lo aplicado: los de una curva son sus 10 bandas con Q 0,7, y los de un preset, sus filtros exactos de G HUB. La vista elegida se recuerda entre sesiones (request 0006).
+- RULE-20: Al volver a la vista de 10 bandas con un ajuste paramétrico propio aplicado, se aplica el último valor de 10 bandas, o la curva plana si no hubo ninguno. Con un preset o una curva aplicados, solo cambia la vista.
+- RULE-21: En la vista paramétrica, elegir un preset lo aplica y muestra sus filtros sin salir de la vista. Elegir una curva propia paramétrica desde la vista de 10 bandas pasa a la vista paramétrica.
 
 El ecualizador sigue teniendo un único valor activo (RULE-10 de FT-03), y lo que se arrastra se envía al soltar (RULE-06).
 
@@ -35,16 +36,24 @@ Scenario: ajustar un filtro del paramétrico
 Scenario: pasar a paramétrico sin cambiar el sonido
   Given está aplicada una curva de 10 bandas con +3 dB en la banda de 1 kHz
   When paso el ecualizador a modo paramétrico
-  Then los 10 filtros quedan en las frecuencias de las bandas, con sus ganancias y Q 0,7
-  And el filtro 6 queda en 1000 Hz, +3 dB y Q 0,7
+  Then los 10 filtros se muestran en las frecuencias de las bandas, con sus ganancias y Q 0,7
+  And el filtro 6 se muestra en 1000 Hz, +3 dB y Q 0,7
+  And headsetcontrol no recibe nada
+
+Scenario: elegir un preset en la vista paramétrica
+  Given los G522 están conectados y el ecualizador está en modo paramétrico
+  When elijo el preset Gaming - FPS
+  Then headsetcontrol recibe el preset correspondiente
+  And el filtro 6 se muestra en 1250 Hz, +3,75 dB y Q 2
+  And el ecualizador sigue en modo paramétrico
 
 Scenario: los valores del paramétrico se quedan dentro del rango
   Given el ecualizador está en modo paramétrico
   When intento poner un filtro en 25000 Hz y Q 9
   Then el filtro se queda en 20000 Hz y Q 7,9
 
-Scenario: volver a 10 bandas
-  Given apliqué la curva propia de 10 bandas Películas y después pasé a modo paramétrico
+Scenario: volver a 10 bandas desde un ajuste paramétrico propio
+  Given apliqué la curva propia de 10 bandas Películas y después ajusté un filtro en modo paramétrico
   When vuelvo el ecualizador a 10 bandas
   Then headsetcontrol recibe de nuevo la curva Películas
 ```

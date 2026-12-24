@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::parametrico::{Parametrico, desde_bandas};
+use crate::parametrico::{Filtro, Parametrico, desde_bandas};
 use crate::settings::{PRESETS, Setting};
 
 /// Una curva: la ganancia en dB de cada una de las 10 bandas.
@@ -62,12 +62,92 @@ pub fn es_parametrico(valor: Option<Setting>) -> bool {
     matches!(valor, Some(Setting::EqualizerParametric(_)))
 }
 
-/// El paramétrico al que se pasa desde el valor actual: si ya lo es, el mismo; si no, el que suena
-/// igual que las 10 bandas que se ven (RULE-19).
-pub fn a_parametrico(valor: Option<Setting>) -> Setting {
+/// El Q que usan los G522 en las bandas y en casi todos los filtros de los presets: 22/32.
+const Q_G522: f32 = 22.0 / 32.0;
+
+const fn filtro(frecuencia: u16, ganancia: f32, q: f32) -> Filtro {
+    Filtro {
+        frecuencia,
+        ganancia,
+        q,
+    }
+}
+
+/// Los filtros exactos de los 5 presets, como los define G HUB: datos de los G522 que documenta
+/// headsetcontrol 4.4.0 (request 0006). Algunos no usan las 10 frecuencias de las bandas.
+pub const FILTROS_DE_PRESETS: [Parametrico; 5] = [
+    [
+        filtro(20, 0.0, Q_G522),
+        filtro(50, 0.0, Q_G522),
+        filtro(125, 0.0, Q_G522),
+        filtro(250, 0.0, Q_G522),
+        filtro(500, 0.0, Q_G522),
+        filtro(1000, 0.0, Q_G522),
+        filtro(2500, 0.0, Q_G522),
+        filtro(5000, 0.0, Q_G522),
+        filtro(10000, 0.0, Q_G522),
+        filtro(20000, 0.0, Q_G522),
+    ],
+    [
+        filtro(20, 3.0, Q_G522),
+        filtro(50, 2.5, Q_G522),
+        filtro(125, 1.75, Q_G522),
+        filtro(250, 1.0, 1.0),
+        filtro(500, 0.0, Q_G522),
+        filtro(1000, 0.0, Q_G522),
+        filtro(2500, 0.0, Q_G522),
+        filtro(5000, 0.0, Q_G522),
+        filtro(10000, 0.0, Q_G522),
+        filtro(20000, 0.0, Q_G522),
+    ],
+    [
+        filtro(20, 0.0, Q_G522),
+        filtro(50, 0.0, Q_G522),
+        filtro(250, 0.5, Q_G522),
+        filtro(400, 0.5, Q_G522),
+        filtro(800, 0.75, Q_G522),
+        filtro(1500, 1.0, Q_G522),
+        filtro(2500, 1.25, Q_G522),
+        filtro(5000, 1.5, Q_G522),
+        filtro(10000, 1.75, Q_G522),
+        filtro(19000, 2.75, Q_G522),
+    ],
+    [
+        filtro(20, 0.0, Q_G522),
+        filtro(50, 0.0, Q_G522),
+        filtro(125, 0.0, Q_G522),
+        filtro(400, -1.0, Q_G522),
+        filtro(800, -1.0, Q_G522),
+        filtro(1250, 3.75, 2.0),
+        filtro(2500, 4.5, 1.0),
+        filtro(5000, 1.75, Q_G522),
+        filtro(10000, 1.5, Q_G522),
+        filtro(19000, 1.5, Q_G522),
+    ],
+    [
+        filtro(20, 4.0, Q_G522),
+        filtro(50, 3.0, Q_G522),
+        filtro(125, 2.0, Q_G522),
+        filtro(250, -0.5, Q_G522),
+        filtro(500, -0.5, Q_G522),
+        filtro(1000, 1.0, Q_G522),
+        filtro(2500, 2.0, Q_G522),
+        filtro(5000, 1.5, Q_G522),
+        filtro(10000, 0.5, Q_G522),
+        filtro(20000, -0.5, Q_G522),
+    ],
+];
+
+/// Los filtros con los que se ve un valor en la vista paramétrica (RULE-19): los exactos de un
+/// preset, las 10 bandas de una curva con Q 0,7, o los propios de un ajuste paramétrico.
+pub fn filtros_de(valor: Option<Setting>) -> Parametrico {
     match valor {
-        Some(parametrico @ Setting::EqualizerParametric(_)) => parametrico,
-        otro => Setting::EqualizerParametric(desde_bandas(curva_de(otro))),
+        Some(Setting::EqualizerParametric(filtros)) => filtros,
+        Some(Setting::EqualizerPreset(numero)) => FILTROS_DE_PRESETS
+            .get(usize::from(numero))
+            .copied()
+            .unwrap_or_else(|| desde_bandas([0.0; 10])),
+        otro => desde_bandas(curva_de(otro)),
     }
 }
 
@@ -386,26 +466,27 @@ mod tests {
     }
 
     #[test]
-    fn pasar_a_parametrico_parte_de_las_bandas_que_se_ven() {
+    fn una_curva_se_ve_en_parametrico_con_sus_bandas() {
         let curva = con_banda(PLANA, 5, 3.0);
         assert_eq!(
-            a_parametrico(Some(Setting::EqualizerCurve(curva))),
-            Setting::EqualizerParametric(desde_bandas(curva))
+            filtros_de(Some(Setting::EqualizerCurve(curva))),
+            desde_bandas(curva)
         );
-        assert_eq!(
-            a_parametrico(Some(Setting::EqualizerPreset(3))),
-            Setting::EqualizerParametric(desde_bandas(curva_de(Some(Setting::EqualizerPreset(3)))))
-        );
-        assert_eq!(
-            a_parametrico(None),
-            Setting::EqualizerParametric(desde_bandas(PLANA))
-        );
+        assert_eq!(filtros_de(None), desde_bandas(PLANA));
     }
 
     #[test]
-    fn si_ya_es_parametrico_se_queda_igual() {
+    fn un_preset_se_ve_en_parametrico_con_sus_filtros_exactos() {
+        let filtros = filtros_de(Some(Setting::EqualizerPreset(3)));
+        assert_eq!(filtros[5], filtro(1250, 3.75, 2.0));
+        assert_eq!(filtros[6], filtro(2500, 4.5, 1.0));
+        assert_eq!(filtros[9].frecuencia, 19000);
+    }
+
+    #[test]
+    fn un_parametrico_se_ve_con_sus_filtros() {
         let valor = Setting::EqualizerParametric(un_parametrico());
-        assert_eq!(a_parametrico(Some(valor)), valor);
+        assert_eq!(filtros_de(Some(valor)), un_parametrico());
         assert!(es_parametrico(Some(valor)));
         assert!(!es_parametrico(Some(Setting::EqualizerPreset(0))));
     }

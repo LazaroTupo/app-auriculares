@@ -9,7 +9,7 @@ use crate::ajustes::Ajustes;
 use crate::almacen::Almacen;
 use crate::battery::{Aviso, Avisos, BatteryMonitor, TrayView};
 use crate::connection::{Connection, Lectura};
-use crate::ecualizador::{NombreInvalido, propia_de};
+use crate::ecualizador::{NombreInvalido, es_parametrico, propia_de};
 use crate::engine::Engine;
 use crate::settings::{Clave, Setting};
 
@@ -44,6 +44,8 @@ pub enum Orden {
         a: String,
     },
     BorrarCurva(String),
+    /// Ver el ecualizador en la vista paramétrica (`true`) o en la de 10 bandas (RULE-19, RULE-20).
+    CambiarVista(bool),
 }
 
 /// De dónde llegan las órdenes mientras el coordinador espera a la siguiente consulta.
@@ -193,6 +195,18 @@ impl<E: Engine> Monitor<E> {
         resultado
     }
 
+    /// Cambia la vista del ecualizador. No envía nada, salvo al volver a 10 bandas con un ajuste
+    /// paramétrico propio aplicado: entonces aplica el último valor de 10 bandas (RULE-20).
+    pub fn cambiar_vista(&mut self, parametrica: bool) {
+        self.ajustes.poner_vista(parametrica);
+        if !parametrica && es_parametrico(self.ajustes.valor(Clave::Ecualizador)) {
+            let vuelta = self.ajustes.de_vuelta_a_bandas();
+            self.aplicar(vuelta);
+        } else {
+            self.guardar();
+        }
+    }
+
     pub fn borrar_curva(&mut self, nombre: &str) {
         self.ajustes.curvas_mut().borrar(nombre);
         self.guardar();
@@ -212,6 +226,7 @@ impl<E: Engine> Monitor<E> {
                 let _ = self.renombrar_curva(&de, &a);
             }
             Orden::BorrarCurva(nombre) => self.borrar_curva(&nombre),
+            Orden::CambiarVista(parametrica) => self.cambiar_vista(parametrica),
         }
     }
 
@@ -511,6 +526,44 @@ mod tests {
             "{:?}",
             eventos.borrow()
         );
+    }
+
+    #[test]
+    fn pasar_a_la_vista_parametrica_no_envia_nada() {
+        let mut m = monitor(FakeRunner::default());
+        m.cambiar_vista(true);
+        assert!(m.ajustes().vista_parametrica());
+        assert!(m.engine.runner().llamadas.borrow().is_empty());
+    }
+
+    #[test]
+    fn volver_a_bandas_con_un_parametrico_propio_aplica_la_ultima_curva() {
+        let curva = [1.0; 10];
+        let falso = FakeRunner::json(&muestra("g522-curva-aplicar"))
+            .y_luego(&muestra("g522-parametrico-aplicar"))
+            .y_luego(&muestra("g522-curva-aplicar"));
+        let mut m = monitor(falso);
+        m.aplicar(Setting::EqualizerCurve(curva));
+        m.aplicar(Setting::EqualizerParametric(
+            crate::parametrico::desde_bandas([2.0; 10]),
+        ));
+        m.cambiar_vista(false);
+        assert!(!m.ajustes().vista_parametrica());
+        assert_eq!(
+            m.ajustes().valor(Clave::Ecualizador),
+            Some(Setting::EqualizerCurve(curva))
+        );
+        assert_eq!(m.engine.runner().llamadas.borrow().len(), 3);
+    }
+
+    #[test]
+    fn volver_a_bandas_con_un_preset_solo_cambia_la_vista() {
+        let mut m = monitor(FakeRunner::json(&muestra("g522-preset-aplicar")));
+        m.aplicar(Setting::EqualizerPreset(3));
+        m.cambiar_vista(true);
+        m.cambiar_vista(false);
+        assert!(!m.ajustes().vista_parametrica());
+        assert_eq!(m.engine.runner().llamadas.borrow().len(), 1);
     }
 
     #[test]

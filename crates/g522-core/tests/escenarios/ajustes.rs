@@ -20,6 +20,11 @@ fn conectados_con_la_ventana_abierta(m: &mut Mundo) {
 #[when(regex = r"^elijo el preset (.+)$")]
 fn elijo_el_preset(m: &mut Mundo, nombre: String) {
     let preset = preset_por_nombre(&nombre).expect("el preset existe en los G522");
+    if m.falso.sin_respuestas() {
+        // Lo que responden los G522 reales al recibir un preset.
+        m.falso
+            .responder_json(&muestra("g522-preset-aplicar"), true);
+    }
     m.aplicar(Setting::EqualizerPreset(preset));
 }
 
@@ -231,7 +236,7 @@ fn sidetone_leido(m: &mut Mundo, nivel: u8) {
 
 /// La respuesta de los G522 a una llamada que aplica estas capacidades: la respuesta real a un
 /// preset, con sus `actions` cambiadas.
-fn respuesta_con_exito(capacidades: &[&str]) -> String {
+pub(crate) fn respuesta_con_exito(capacidades: &[&str]) -> String {
     let mut json: serde_json::Value =
         serde_json::from_str(&muestra("g522-preset-aplicar")).expect("la muestra es JSON");
     json["actions"] = capacidades

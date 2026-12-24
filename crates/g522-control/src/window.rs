@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use g522_core::ajustes::{Ajustes, Estado};
 use g522_core::ecualizador::{
-    self, BANDAS, Opcion, a_parametrico, con_banda, curva_de, es_parametrico, nombre_de_banda,
+    self, BANDAS, Opcion, con_banda, curva_de, es_parametrico, filtros_de, nombre_de_banda,
 };
 use g522_core::monitor::Orden;
 use g522_core::parametrico::Parametrico;
@@ -282,15 +282,15 @@ impl Ventana {
         c.pintando.set(true);
         c.eq.set_model(Some(&gtk::StringList::new(&textos)));
         c.eq.set_selected(fila_elegida(elegida));
-        let parametrico = es_parametrico(valor);
+        // La vista la elige el usuario; la paramétrica muestra los filtros de lo aplicado
+        // (RULE-19), también los exactos de un preset (RULE-21).
+        let parametrico = ajustes.vista_parametrica();
         c.pila
             .set_visible_child_name(if parametrico { "parametrico" } else { "bandas" });
         c.modo_bandas.set_active(!parametrico);
         c.modo_parametrico.set_active(parametrico);
-        if let Some(Setting::EqualizerParametric(filtros)) = valor
-            && !c.editor.ocupado()
-        {
-            c.editor.mostrar(filtros);
+        if parametrico && !c.editor.ocupado() {
+            c.editor.mostrar(filtros_de(valor));
         }
         // Si el usuario está moviendo una banda, no se le cambian las barras bajo el ratón.
         if !c.bandas.ocupado() {
@@ -373,8 +373,9 @@ impl Ventana {
         self.enviar(Orden::Aplicar(ajuste));
     }
 
-    /// El usuario eligió un modo del ecualizador (FR-43). Pasar a paramétrico parte de las 10
-    /// bandas (RULE-19); volver aplica el último valor de 10 bandas (RULE-20).
+    /// El usuario eligió una vista del ecualizador (FR-43). Cambiar de vista no envía nada a los
+    /// auriculares (RULE-19), salvo al volver a 10 bandas con un ajuste paramétrico propio, que
+    /// aplica el último valor de 10 bandas (RULE-20). La página cambia enseguida.
     fn al_cambiar_modo(&self, parametrico: bool) {
         let controles = self.controles.borrow();
         let Some(c) = controles.as_ref() else {
@@ -383,20 +384,21 @@ impl Ventana {
         if c.pintando.get() {
             return;
         }
-        let ajuste = {
+        let valor = {
             let ajustes = self.ajustes.borrow();
-            let valor = ajustes.valor(Clave::Ecualizador);
-            if parametrico == es_parametrico(valor) {
+            if parametrico == ajustes.vista_parametrica() {
                 return;
             }
-            if parametrico {
-                a_parametrico(valor)
-            } else {
-                ajustes.de_vuelta_a_bandas()
-            }
+            ajustes.valor(Clave::Ecualizador)
         };
-        c.estado_eq.set_text("Aplicando…");
-        self.enviar(Orden::Aplicar(ajuste));
+        c.pila
+            .set_visible_child_name(if parametrico { "parametrico" } else { "bandas" });
+        if parametrico {
+            c.editor.mostrar(filtros_de(valor));
+        } else if es_parametrico(valor) {
+            c.estado_eq.set_text("Aplicando…");
+        }
+        self.enviar(Orden::CambiarVista(parametrico));
     }
 
     /// El editor paramétrico pide enviar sus filtros.

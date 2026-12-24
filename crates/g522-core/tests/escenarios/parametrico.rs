@@ -2,12 +2,12 @@
 
 use cucumber::{given, then, when};
 use g522_core::ajustes::Estado;
-use g522_core::ecualizador::{CurvaPropia, a_parametrico, con_banda};
+use g522_core::ecualizador::{CurvaPropia, con_banda, filtros_de};
 use g522_core::parametrico::{Parametrico, con_filtro, desde_bandas, respuesta_db};
 use g522_core::settings::{Clave, Setting};
 
 use crate::Mundo;
-use crate::ajustes::elegir;
+use crate::ajustes::{elegir, respuesta_con_exito};
 
 /// Las frecuencias de las 10 bandas, escritas aquí a mano para no comprobar el código consigo
 /// mismo.
@@ -26,17 +26,14 @@ fn casi_igual(a: f64, b: f64) -> bool {
     (a - b).abs() < 1e-4
 }
 
-/// El paramétrico que tiene ahora el ecualizador.
-fn parametrico_activo(m: &mut Mundo) -> Parametrico {
-    match m.coordinador().ajustes().valor(Clave::Ecualizador) {
-        Some(Setting::EqualizerParametric(filtros)) => filtros,
-        otro => panic!("el ecualizador no está en modo paramétrico: {otro:?}"),
-    }
+/// Los filtros que se ven en la vista paramétrica, sea lo aplicado un preset, una curva o un
+/// ajuste paramétrico (RULE-19).
+fn filtros_vistos(m: &mut Mundo) -> Parametrico {
+    filtros_de(m.coordinador().ajustes().valor(Clave::Ecualizador))
 }
 
 fn pasar_a_parametrico(m: &mut Mundo) {
-    let valor = m.coordinador().ajustes().valor(Clave::Ecualizador);
-    elegir(m, a_parametrico(valor));
+    m.coordinador().cambiar_vista(true);
 }
 
 /// Los filtros (Hz, dB, Q) que recibió headsetcontrol en la última llamada.
@@ -72,7 +69,7 @@ fn en_parametrico(m: &mut Mundo) {
 
 #[when(regex = r"^pongo el filtro (\d+) en (\d+) Hz, ([+-]?[\d,]+) dB y Q ([\d,]+)$")]
 fn pongo_el_filtro(m: &mut Mundo, n: usize, hz: f64, db: String, q: String) {
-    let filtros = parametrico_activo(m);
+    let filtros = filtros_vistos(m);
     let nuevo = con_filtro(filtros, n - 1, hz, numero(&db) as f32, numero(&q) as f32);
     elegir(m, Setting::EqualizerParametric(nuevo));
 }
@@ -105,33 +102,44 @@ fn curva_con_1k(m: &mut Mundo, db: String) {
 
 #[when("paso el ecualizador a modo paramétrico")]
 fn paso_a_parametrico(m: &mut Mundo) {
+    m.llamadas_antes = m.falso.llamadas().len();
     pasar_a_parametrico(m);
 }
 
-#[then("los 10 filtros quedan en las frecuencias de las bandas, con sus ganancias y Q 0,7")]
+#[then("los 10 filtros se muestran en las frecuencias de las bandas, con sus ganancias y Q 0,7")]
 fn filtros_en_las_bandas(m: &mut Mundo) {
-    let curva = match m.coordinador().ajustes().de_vuelta_a_bandas() {
-        Setting::EqualizerCurve(curva) => curva,
-        otro => panic!("antes había una curva de 10 bandas: {otro:?}"),
+    let curva = match m.coordinador().ajustes().valor(Clave::Ecualizador) {
+        Some(Setting::EqualizerCurve(curva)) => curva,
+        otro => panic!("sigue aplicada la curva de 10 bandas: {otro:?}"),
     };
-    for (i, filtro) in parametrico_activo(m).iter().enumerate() {
+    for (i, filtro) in filtros_vistos(m).iter().enumerate() {
         assert_eq!(filtro.frecuencia, FRECUENCIAS[i]);
         assert_eq!(filtro.ganancia, curva[i]);
         assert!(casi_igual(f64::from(filtro.q), 0.7));
     }
 }
 
-#[then(regex = r"^el filtro (\d+) queda en (\d+) Hz, ([+-]?[\d,]+) dB y Q ([\d,]+)$")]
-fn el_filtro_queda(m: &mut Mundo, n: usize, hz: u16, db: String, q: String) {
-    let filtro = parametrico_activo(m)[n - 1];
+#[then(regex = r"^el filtro (\d+) se muestra en (\d+) Hz, ([+-]?[\d,]+) dB y Q ([\d,]+)$")]
+fn el_filtro_se_muestra(m: &mut Mundo, n: usize, hz: u16, db: String, q: String) {
+    let filtro = filtros_vistos(m)[n - 1];
     assert_eq!(filtro.frecuencia, hz);
     assert!(casi_igual(f64::from(filtro.ganancia), numero(&db)));
     assert!(casi_igual(f64::from(filtro.q), numero(&q)));
 }
 
+#[then("headsetcontrol no recibe nada")]
+fn no_recibe_nada(m: &mut Mundo) {
+    assert_eq!(m.falso.llamadas().len(), m.llamadas_antes);
+}
+
+#[then("el ecualizador sigue en modo paramétrico")]
+fn sigue_en_parametrico(m: &mut Mundo) {
+    assert!(m.coordinador().ajustes().vista_parametrica());
+}
+
 #[when(regex = r"^intento poner un filtro en (\d+) Hz y Q ([\d,]+)$")]
 fn intento_pasar_del_limite(m: &mut Mundo, hz: f64, q: String) {
-    let filtros = parametrico_activo(m);
+    let filtros = filtros_vistos(m);
     let ganancia = filtros[0].ganancia;
     m.parametrico_editado = Some(con_filtro(filtros, 0, hz, ganancia, numero(&q) as f32));
 }
@@ -145,20 +153,29 @@ fn el_filtro_se_queda(m: &mut Mundo, hz: u16, q: String) {
     assert!(casi_igual(f64::from(filtro.q), numero(&q)));
 }
 
-#[given(regex = r"^apliqué la curva propia de 10 bandas (.+) y después pasé a modo paramétrico$")]
-fn propia_y_despues_parametrico(m: &mut Mundo, nombre: String) {
+#[given(
+    regex = r"^apliqué la curva propia de 10 bandas (.+) y después ajusté un filtro en modo paramétrico$"
+)]
+fn propia_y_despues_un_filtro(m: &mut Mundo, nombre: String) {
     elegir(m, Setting::EqualizerCurve(con_banda([0.0; 10], 1, 2.5)));
     m.coordinador()
         .guardar_curva(&nombre)
         .expect("el nombre es válido");
     m.curva = Some(nombre);
     pasar_a_parametrico(m);
+    let nuevo = con_filtro(filtros_vistos(m), 6, 3000.0, 3.5, 1.4);
+    elegir(m, Setting::EqualizerParametric(nuevo));
 }
 
 #[when("vuelvo el ecualizador a 10 bandas")]
 fn vuelvo_a_bandas(m: &mut Mundo) {
-    let vuelta = m.coordinador().ajustes().de_vuelta_a_bandas();
-    elegir(m, vuelta);
+    if m.falso.sin_respuestas() {
+        m.falso.responder_json(
+            &respuesta_con_exito(&["CAP_EQUALIZER", "CAP_EQUALIZER_PRESET"]),
+            true,
+        );
+    }
+    m.coordinador().cambiar_vista(false);
 }
 
 #[then(regex = r"^headsetcontrol recibe de nuevo la curva (.+)$")]
@@ -222,7 +239,7 @@ fn cerca_de_cero(m: &mut Mundo, maximo: String, hz: f64, khz: f64) {
 )]
 fn arrastro_el_punto(m: &mut Mundo, n: usize, hz: f64, db: String) {
     // Al soltar, la ventana envía el filtro donde quedó el punto; su Q no cambia.
-    let filtros = parametrico_activo(m);
+    let filtros = filtros_vistos(m);
     let q = filtros[n - 1].q;
     let nuevo = con_filtro(filtros, n - 1, hz, numero(&db) as f32, q);
     elegir(m, Setting::EqualizerParametric(nuevo));
@@ -240,8 +257,7 @@ fn recibe_el_filtro_arrastrado(m: &mut Mundo, n: usize, hz: f64, db: String) {
 #[given("he ajustado el ecualizador paramétrico a mano")]
 fn parametrico_a_mano(m: &mut Mundo) {
     pasar_a_parametrico(m);
-    let filtros = parametrico_activo(m);
-    let nuevo = con_filtro(filtros, 6, 3000.0, 3.5, 1.4);
+    let nuevo = con_filtro(filtros_vistos(m), 6, 3000.0, 3.5, 1.4);
     elegir(m, Setting::EqualizerParametric(nuevo));
 }
 

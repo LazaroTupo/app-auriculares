@@ -39,6 +39,8 @@ pub struct Ajustes {
     /// El último valor de 10 bandas (preset o curva), para volver a él desde el paramétrico
     /// (RULE-20).
     ultima_de_bandas: Option<Setting>,
+    /// La vista del ecualizador que eligió el usuario: paramétrica o de 10 bandas (RULE-19).
+    vista_parametrica: bool,
 }
 
 impl Ajustes {
@@ -53,6 +55,23 @@ impl Ajustes {
     /// Elige un valor: queda pendiente hasta que headsetcontrol confirme que se aplicó.
     /// El valor al que se vuelve desde el paramétrico: el último de 10 bandas, o la curva plana si
     /// no hubo ninguno (RULE-20).
+    /// Recuerda un valor de 10 bandas (RULE-20), y con un ajuste paramétrico pasa a la vista
+    /// paramétrica, la única en la que se puede ver (RULE-21).
+    fn al_cambiar_ecualizador(&mut self, ajuste: Setting) {
+        self.recordar_bandas(ajuste);
+        if matches!(ajuste, Setting::EqualizerParametric(_)) {
+            self.vista_parametrica = true;
+        }
+    }
+
+    pub fn vista_parametrica(&self) -> bool {
+        self.vista_parametrica
+    }
+
+    pub fn poner_vista(&mut self, parametrica: bool) {
+        self.vista_parametrica = parametrica;
+    }
+
     pub fn de_vuelta_a_bandas(&self) -> Setting {
         self.ultima_de_bandas
             .unwrap_or(Setting::EqualizerCurve([0.0; 10]))
@@ -73,7 +92,7 @@ impl Ajustes {
     }
 
     pub fn elegir(&mut self, ajuste: Setting) {
-        self.recordar_bandas(ajuste);
+        self.al_cambiar_ecualizador(ajuste);
         self.valores
             .insert(ajuste.clave(), (ajuste, Estado::Pendiente));
     }
@@ -111,7 +130,7 @@ impl Ajustes {
 
     /// Pone un valor con su estado, tal como estaba guardado.
     pub fn poner(&mut self, ajuste: Setting, estado: Estado) {
-        self.recordar_bandas(ajuste);
+        self.al_cambiar_ecualizador(ajuste);
         self.valores.insert(ajuste.clave(), (ajuste, estado));
     }
 
@@ -266,6 +285,26 @@ mod tests {
             ajustes.ultima_de_bandas(),
             Some(Setting::EqualizerCurve([2.0; 10]))
         );
+    }
+
+    #[test]
+    fn la_vista_empieza_en_10_bandas() {
+        assert!(!Ajustes::default().vista_parametrica());
+    }
+
+    #[test]
+    fn elegir_un_parametrico_pasa_a_la_vista_parametrica() {
+        let mut ajustes = Ajustes::default();
+        ajustes.elegir(Setting::EqualizerParametric(desde_bandas([0.0; 10])));
+        assert!(ajustes.vista_parametrica());
+    }
+
+    #[test]
+    fn elegir_un_preset_no_cambia_la_vista() {
+        let mut ajustes = Ajustes::default();
+        ajustes.poner_vista(true);
+        ajustes.elegir(Setting::EqualizerPreset(3));
+        assert!(ajustes.vista_parametrica());
     }
 
     #[test]
