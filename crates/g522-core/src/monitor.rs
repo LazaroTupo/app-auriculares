@@ -153,9 +153,10 @@ impl<E: Engine> Monitor<E> {
         } else {
             ESPERA_DESCONECTADOS
         };
-        // Al arrancar con los auriculares conectados se aplica el perfil activo (FR-35). Lo leído
-        // en esta consulta es de antes de aplicarlo, así que no se apunta (RULE-15).
-        let recien_conectados = conectados && self.conectados.is_none();
+        // Al arrancar con los auriculares conectados, y cada vez que vuelven, se aplica el perfil
+        // activo (FR-35, FR-37). Lo leído en esta consulta es de antes de aplicarlo, así que no se
+        // apunta: se impone el perfil (RULE-15).
+        let recien_conectados = conectados && self.conectados != Some(true);
         self.conectados = Some(conectados);
         let ajustes_cambiados = if recien_conectados && self.ajustes.perfil_activo().is_some() {
             self.reaplicar()
@@ -645,6 +646,64 @@ mod tests {
         m.step(Instant::now());
         assert!(!m.step(Instant::now()).ajustes_cambiados);
         assert_eq!(m.engine.runner().llamadas.borrow().len(), 3);
+    }
+
+    #[test]
+    fn al_encender_los_g522_se_aplica_el_perfil_activo() {
+        let carpeta = Carpeta::nueva();
+        guardado_con_juegos(&carpeta);
+        let falso = FakeRunner::json(&muestra("g522-partial-battery_unavailable"))
+            .y_luego(&con_bateria_al(47))
+            .y_luego(&respuesta_de_aplicar(&JUEGOS_APLICADO));
+        let mut m = monitor(falso).con_almacen(carpeta.almacen());
+        assert!(!m.step(Instant::now()).ajustes_cambiados);
+        assert!(m.step(Instant::now()).ajustes_cambiados);
+        let llamadas = m.engine.runner().llamadas.borrow().clone();
+        assert_eq!(llamadas.len(), 3, "{llamadas:?}");
+        assert!(
+            llamadas[2].windows(2).any(|w| w == ["-p", "3"]),
+            "{llamadas:?}"
+        );
+        assert_eq!(m.ajustes().estado(Clave::Ecualizador), Estado::Aplicado);
+    }
+
+    #[test]
+    fn un_cambio_hecho_con_los_g522_apagados_se_aplica_al_encenderlos() {
+        let carpeta = Carpeta::nueva();
+        guardado_con_juegos(&carpeta);
+        let falso = FakeRunner::json(&muestra("g522-partial-battery_unavailable"))
+            .y_luego(&respuesta_de_aplicar(&[("CAP_LIGHTS", false)]))
+            .y_luego(&con_bateria_al(47))
+            .y_luego(&respuesta_de_aplicar(&[
+                ("CAP_EQUALIZER_PRESET", true),
+                ("CAP_SIDETONE", true),
+                ("CAP_LIGHTS", true),
+            ]));
+        let mut m = monitor(falso).con_almacen(carpeta.almacen());
+        m.step(Instant::now());
+        m.aplicar(Setting::Lights(false));
+        assert_eq!(m.ajustes().estado(Clave::Luces), Estado::Pendiente);
+        m.step(Instant::now());
+        let llamadas = m.engine.runner().llamadas.borrow().clone();
+        assert!(
+            llamadas[3].windows(2).any(|w| w == ["-l", "0"]),
+            "{llamadas:?}"
+        );
+        assert_eq!(m.ajustes().estado(Clave::Luces), Estado::Aplicado);
+    }
+
+    #[test]
+    fn al_encender_los_g522_sin_perfil_no_se_envia_nada() {
+        // El sidetone leído al arrancar da un valor, pero ningún perfil (RULE-16).
+        let falso = FakeRunner::json(&muestra("g522-success-battery_available"))
+            .y_luego(&muestra("g522-partial-battery_unavailable"))
+            .y_luego(&muestra("g522-success-battery_available"));
+        let mut m = monitor(falso);
+        for _ in 0..3 {
+            m.step(Instant::now());
+        }
+        assert_eq!(m.engine.runner().llamadas.borrow().len(), 3);
+        assert_eq!(m.ajustes().perfil_activo(), None);
     }
 
     #[test]

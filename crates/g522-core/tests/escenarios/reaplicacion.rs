@@ -4,10 +4,15 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use cucumber::{given, then, when};
+use g522_core::ajustes::Estado;
+use g522_core::engine::RunError;
+use g522_core::monitor::ESPERA_DESCONECTADOS;
+use g522_core::settings::{Clave, Setting};
 
 use crate::Mundo;
+use crate::ajustes::opciones_esperadas;
 use crate::falso::muestra;
-use crate::perfiles::{con_juegos_y_peliculas, todo_con_exito};
+use crate::perfiles::{con_juegos_y_peliculas, recibio_en_una_llamada, todo_con_exito};
 
 /// Lo que el paquete instala para arrancar con la sesión.
 #[derive(Debug, Default)]
@@ -59,7 +64,11 @@ fn consultar(m: &mut Mundo, encendidos: bool) {
     if encendidos {
         m.falso
             .responder_json(&muestra("g522-success-battery_available"), true);
-        m.falso.responder_json(&todo_con_exito(), true);
+        // Sin perfil no se envía nada (RULE-16): si se enviara, el headsetcontrol falso no
+        // tendría respuesta y el escenario fallaría.
+        if m.coordinador().ajustes().perfil_activo().is_some() {
+            m.falso.responder_json(&todo_con_exito(), true);
+        }
     } else {
         m.falso
             .responder_json(&muestra("g522-partial-battery_unavailable"), true);
@@ -169,4 +178,93 @@ fn la_aplicacion_arranca(m: &mut Mundo) {
     m.reabrir();
     let encendidos = m.encendidos;
     consultar(m, encendidos);
+}
+
+// US-18 · Reaplicar al encender los auriculares
+
+#[when("enciendo los G522")]
+fn enciendo(m: &mut Mundo) {
+    m.llamadas_antes = m.falso.llamadas().len();
+    consultar(m, true);
+}
+
+#[then(regex = r"^en (\d+) s o menos headsetcontrol recibe todos los ajustes de (\S+)$")]
+fn recibe_a_tiempo(m: &mut Mundo, segundos: u64, perfil: String) {
+    // Apagados se consulta en bucle con 0,2 s de pausa, y el perfil se aplica en la misma
+    // consulta que los ve encendidos, sin esperar a otra. El total con los G522 de verdad
+    // (responden 4,5 s después de encenderlos) se mide a mano (NFR-02).
+    assert!(ESPERA_DESCONECTADOS.as_secs() < segundos);
+    let llamadas = m.falso.llamadas();
+    assert_eq!(
+        llamadas.len(),
+        m.llamadas_antes + 2,
+        "la consulta que los ve encendidos y, justo después, la que aplica: {llamadas:?}"
+    );
+    let ajustes = m
+        .coordinador()
+        .ajustes()
+        .ajustes_de_perfil(&perfil)
+        .expect("el perfil existe");
+    recibio_en_una_llamada(m, &ajustes);
+}
+
+#[then("los ajustes se muestran aplicados")]
+fn se_muestran_aplicados(m: &mut Mundo) {
+    let valores: Vec<_> = m.coordinador().ajustes().valores().collect();
+    assert!(!valores.is_empty());
+    for (ajuste, estado) in valores {
+        assert_eq!(estado, Estado::Aplicado, "{ajuste:?}");
+    }
+}
+
+#[given("con los G522 apagados cambié las luces a apagadas")]
+fn cambie_las_luces_apagados(m: &mut Mundo) {
+    con_juegos_y_peliculas(m);
+    consultar(m, false);
+    // Con los auriculares apagados, headsetcontrol no consigue aplicarlo.
+    m.falso.responder(Err(RunError::TimedOut));
+    m.coordinador().aplicar(Setting::Lights(false));
+    assert_eq!(
+        m.coordinador().ajustes().estado(Clave::Luces),
+        Estado::Pendiente
+    );
+}
+
+#[then("headsetcontrol recibe también las luces apagadas")]
+fn recibe_las_luces_apagadas(m: &mut Mundo) {
+    let llamadas = m.falso.llamadas();
+    let ultima = llamadas.last().expect("headsetcontrol recibió la llamada");
+    let esperadas = opciones_esperadas(Setting::Lights(false));
+    assert!(
+        ultima.windows(2).any(|w| w == esperadas),
+        "esperaba {esperadas:?} en {ultima:?}"
+    );
+}
+
+#[then("las luces dejan de mostrarse pendientes")]
+fn luces_no_pendientes(m: &mut Mundo) {
+    assert_eq!(
+        m.coordinador().ajustes().estado(Clave::Luces),
+        Estado::Aplicado
+    );
+}
+
+#[given("todavía no existe ningún perfil")]
+fn sin_perfiles(m: &mut Mundo) {
+    // La aplicación arrancó con los G522 encendidos (leyó su sidetone, que no crea ningún
+    // perfil) y después se apagaron.
+    consultar(m, true);
+    consultar(m, false);
+    assert_eq!(m.coordinador().ajustes().perfil_activo(), None);
+    assert!(m.coordinador().ajustes().valores().next().is_some());
+}
+
+#[then("no se envía ningún ajuste")]
+fn no_se_envia_nada(m: &mut Mundo) {
+    let llamadas = m.falso.llamadas();
+    let aplicar: Vec<_> = llamadas[m.llamadas_antes..]
+        .iter()
+        .filter(|l| !l.iter().any(|a| a == "-b"))
+        .collect();
+    assert!(aplicar.is_empty(), "{aplicar:?}");
 }

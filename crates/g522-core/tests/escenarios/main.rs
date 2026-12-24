@@ -33,7 +33,7 @@ use falso::FakeRunner;
 /// Historias construidas: sus escenarios tienen que pasar. US-04 se comprueba a mano.
 const CONSTRUIDAS: &[&str] = &[
     "US-01", "US-02", "US-03", "US-05", "US-06", "US-07", "US-08", "US-09", "US-10", "US-11",
-    "US-12", "US-13", "US-14", "US-15", "US-16", "US-17", "US-21", "US-22",
+    "US-12", "US-13", "US-14", "US-15", "US-16", "US-17", "US-18", "US-21", "US-22",
 ];
 
 /// Una carpeta temporal para lo que guarda un escenario, que se borra al terminar.
