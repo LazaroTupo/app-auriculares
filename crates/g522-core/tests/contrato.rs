@@ -5,6 +5,7 @@
 use g522_core::compat::Compatibility;
 use g522_core::connection::{Battery, Connection};
 use g522_core::engine::{Device, Engine, HeadsetControlEngine, ProcessRunner};
+use g522_core::parametrico::{con_filtro, desde_bandas};
 use g522_core::settings::Setting;
 
 fn simulador(n: u8) -> HeadsetControlEngine<ProcessRunner> {
@@ -44,6 +45,16 @@ fn contrato_el_simulador_distingue_conectado_apagado_y_cargando() {
         conexion(2),
         Connection::Connected(Battery { charging: true, .. })
     ));
+}
+
+#[test]
+#[ignore = "necesita headsetcontrol instalado"]
+fn contrato_el_simulador_acepta_el_parametrico_tal_como_se_envia() {
+    let filtros = con_filtro(desde_bandas([0.0; 10]), 2, 180.0, 4.0, 1.4);
+    let r = simulador(0)
+        .apply(&[Setting::EqualizerParametric(filtros)])
+        .expect("headsetcontrol responde");
+    assert!(r.iter().all(|o| o.applied), "{r:?}");
 }
 
 #[test]

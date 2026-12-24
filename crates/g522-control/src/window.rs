@@ -8,11 +8,16 @@ use std::sync::mpsc::Sender;
 use std::time::Duration;
 
 use g522_core::ajustes::{Ajustes, Estado};
-use g522_core::ecualizador::{self, BANDAS, Opcion, con_banda, curva_de, nombre_de_banda};
+use g522_core::ecualizador::{
+    self, BANDAS, Opcion, a_parametrico, con_banda, curva_de, es_parametrico, nombre_de_banda,
+};
 use g522_core::monitor::Orden;
+use g522_core::parametrico::Parametrico;
 use g522_core::settings::{Clave, Setting};
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
+
+use crate::editor_parametrico::EditorParametrico;
 
 /// Tras el último cambio de una banda con el teclado o la rueda, cuánto se espera antes de
 /// enviar la curva. Con el ratón se envía al soltar (RULE-06).
@@ -201,6 +206,12 @@ struct Controles {
     /// Mientras se pinta el estado que manda el coordinador, los cambios no son del usuario.
     pintando: Cell<bool>,
     bandas: Deslizador,
+    /// El modo del ecualizador: 10 bandas o paramétrico (FR-43).
+    modo_bandas: gtk::ToggleButton,
+    modo_parametrico: gtk::ToggleButton,
+    /// Las dos páginas del ecualizador: "bandas" y "parametrico".
+    pila: gtk::Stack,
+    editor: EditorParametrico,
     sidetone: gtk::Scale,
     estado_sidetone: gtk::Label,
     arrastre_sidetone: Deslizador,
@@ -271,6 +282,16 @@ impl Ventana {
         c.pintando.set(true);
         c.eq.set_model(Some(&gtk::StringList::new(&textos)));
         c.eq.set_selected(fila_elegida(elegida));
+        let parametrico = es_parametrico(valor);
+        c.pila
+            .set_visible_child_name(if parametrico { "parametrico" } else { "bandas" });
+        c.modo_bandas.set_active(!parametrico);
+        c.modo_parametrico.set_active(parametrico);
+        if let Some(Setting::EqualizerParametric(filtros)) = valor
+            && !c.editor.ocupado()
+        {
+            c.editor.mostrar(filtros);
+        }
         // Si el usuario está moviendo una banda, no se le cambian las barras bajo el ratón.
         if !c.bandas.ocupado() {
             let curva = curva_de(valor);
@@ -309,7 +330,7 @@ impl Ventana {
 
         let propia = elegida
             .and_then(|i| lista.get(i))
-            .is_some_and(|o| matches!(o, Opcion::Propia(_)));
+            .is_some_and(|o| o.nombre_propio().is_some());
         c.menu_curva.set_sensitive(propia);
         *c.opciones.borrow_mut() = lista;
         c.estado_eq
@@ -340,14 +361,50 @@ impl Ventana {
             .and_then(|i| c.opciones.borrow().get(i).cloned());
         let ajuste = match opcion {
             Some(Opcion::Preset(numero)) => Setting::EqualizerPreset(numero),
-            Some(Opcion::Propia(nombre)) => match self.ajustes.borrow().curvas().curva(&nombre) {
-                Some(curva) => Setting::EqualizerCurve(curva),
-                None => return,
-            },
-            Some(Opcion::AMano) | None => return,
+            Some(Opcion::Propia(nombre) | Opcion::PropiaParametrica(nombre)) => {
+                match self.ajustes.borrow().curvas().curva(&nombre) {
+                    Some(propia) => propia.ajuste(),
+                    None => return,
+                }
+            }
+            Some(Opcion::AMano | Opcion::AManoParametrico) | None => return,
         };
         c.estado_eq.set_text("Aplicando…");
         self.enviar(Orden::Aplicar(ajuste));
+    }
+
+    /// El usuario eligió un modo del ecualizador (FR-43). Pasar a paramétrico parte de las 10
+    /// bandas (RULE-19); volver aplica el último valor de 10 bandas (RULE-20).
+    fn al_cambiar_modo(&self, parametrico: bool) {
+        let controles = self.controles.borrow();
+        let Some(c) = controles.as_ref() else {
+            return;
+        };
+        if c.pintando.get() {
+            return;
+        }
+        let ajuste = {
+            let ajustes = self.ajustes.borrow();
+            let valor = ajustes.valor(Clave::Ecualizador);
+            if parametrico == es_parametrico(valor) {
+                return;
+            }
+            if parametrico {
+                a_parametrico(valor)
+            } else {
+                ajustes.de_vuelta_a_bandas()
+            }
+        };
+        c.estado_eq.set_text("Aplicando…");
+        self.enviar(Orden::Aplicar(ajuste));
+    }
+
+    /// El editor paramétrico pide enviar sus filtros.
+    fn enviar_parametrico(&self, filtros: Parametrico) {
+        let controles = self.controles.borrow();
+        if let Some(c) = controles.as_ref() {
+            self.enviar_si_cambia(Setting::EqualizerParametric(filtros), &c.estado_eq);
+        }
     }
 
     /// Envía la curva de las 10 bandas, si cambió.
@@ -455,10 +512,11 @@ impl Ventana {
         let controles = self.controles.borrow();
         let c = controles.as_ref()?;
         let fila = usize::try_from(c.eq.selected()).ok()?;
-        match c.opciones.borrow().get(fila) {
-            Some(Opcion::Propia(nombre)) => Some(nombre.clone()),
-            _ => None,
-        }
+        c.opciones
+            .borrow()
+            .get(fila)
+            .and_then(Opcion::nombre_propio)
+            .map(str::to_owned)
     }
 
     fn ventana_gtk(&self) -> Option<gtk::Window> {
@@ -547,10 +605,31 @@ impl Ventana {
         caja.set_margin_start(18);
         caja.set_margin_end(18);
 
-        let titulo = gtk::Label::new(None);
-        titulo.set_markup("<b>Ecualizador</b>");
-        titulo.set_xalign(0.0);
-        caja.append(&titulo);
+        // Cabecera: el título y el modo, 10 bandas o paramétrico (FR-43).
+        let cabecera = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        let titulo = titulo_de_seccion("Ecualizador");
+        titulo.set_hexpand(true);
+        let modos = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        modos.add_css_class("linked");
+        let modo_bandas = gtk::ToggleButton::with_mnemonic("10 _bandas");
+        let modo_parametrico = gtk::ToggleButton::with_mnemonic("Pa_ramétrico");
+        modo_parametrico.set_group(Some(&modo_bandas));
+        modo_bandas.set_active(true);
+        modos.append(&modo_bandas);
+        modos.append(&modo_parametrico);
+        cabecera.append(&titulo);
+        cabecera.append(&modos);
+        caja.append(&cabecera);
+        for (boton, parametrico) in [(&modo_bandas, false), (&modo_parametrico, true)] {
+            let debil = Rc::downgrade(self);
+            boton.connect_toggled(move |boton| {
+                if boton.is_active()
+                    && let Some(v) = debil.upgrade()
+                {
+                    v.al_cambiar_modo(parametrico);
+                }
+            });
+        }
 
         // Preset o curva: etiqueta con atajo (Alt+P) que da nombre al desplegable (NFR-16).
         let fila = gtk::Box::new(gtk::Orientation::Horizontal, 8);
@@ -610,10 +689,24 @@ impl Ventana {
             escalas.push(escala);
             valores.push(valor);
         }
-        caja.append(&columnas);
+        let pagina_bandas = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        pagina_bandas.append(&columnas);
         let hz = gtk::Label::new(Some("Hz · de −6 a +6 dB"));
         hz.add_css_class("dim-label");
-        caja.append(&hz);
+        pagina_bandas.append(&hz);
+
+        // El paramétrico: la gráfica con los filtros y sus campos (FR-42, FR-44).
+        let debil = Rc::downgrade(self);
+        let editor = EditorParametrico::new(move |filtros| {
+            if let Some(v) = debil.upgrade() {
+                v.enviar_parametrico(filtros);
+            }
+        });
+        let pila = gtk::Stack::new();
+        pila.set_vhomogeneous(false);
+        pila.add_named(&pagina_bandas, Some("bandas"));
+        pila.add_named(editor.widget(), Some("parametrico"));
+        caja.append(&pila);
 
         // Micrófono: el sidetone en los 10 niveles que guardan los auriculares (FR-18).
         caja.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
@@ -738,6 +831,10 @@ impl Ventana {
             valores,
             pintando: Cell::new(false),
             bandas: Deslizador::default(),
+            modo_bandas,
+            modo_parametrico,
+            pila,
+            editor,
             sidetone,
             estado_sidetone,
             arrastre_sidetone: Deslizador::default(),

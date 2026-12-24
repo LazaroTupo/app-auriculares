@@ -36,6 +36,9 @@ impl Estado {
 pub struct Ajustes {
     valores: BTreeMap<Clave, (Setting, Estado)>,
     curvas: Curvas,
+    /// El último valor de 10 bandas (preset o curva), para volver a él desde el paramétrico
+    /// (RULE-20).
+    ultima_de_bandas: Option<Setting>,
 }
 
 impl Ajustes {
@@ -48,7 +51,29 @@ impl Ajustes {
     }
 
     /// Elige un valor: queda pendiente hasta que headsetcontrol confirme que se aplicó.
+    /// El valor al que se vuelve desde el paramétrico: el último de 10 bandas, o la curva plana si
+    /// no hubo ninguno (RULE-20).
+    pub fn de_vuelta_a_bandas(&self) -> Setting {
+        self.ultima_de_bandas
+            .unwrap_or(Setting::EqualizerCurve([0.0; 10]))
+    }
+
+    pub fn ultima_de_bandas(&self) -> Option<Setting> {
+        self.ultima_de_bandas
+    }
+
+    /// Recuerda un valor de 10 bandas guardado, aunque no sea el activo.
+    pub fn recordar_bandas(&mut self, ajuste: Setting) {
+        if matches!(
+            ajuste,
+            Setting::EqualizerPreset(_) | Setting::EqualizerCurve(_)
+        ) {
+            self.ultima_de_bandas = Some(ajuste);
+        }
+    }
+
     pub fn elegir(&mut self, ajuste: Setting) {
+        self.recordar_bandas(ajuste);
         self.valores
             .insert(ajuste.clave(), (ajuste, Estado::Pendiente));
     }
@@ -86,6 +111,7 @@ impl Ajustes {
 
     /// Pone un valor con su estado, tal como estaba guardado.
     pub fn poner(&mut self, ajuste: Setting, estado: Estado) {
+        self.recordar_bandas(ajuste);
         self.valores.insert(ajuste.clave(), (ajuste, estado));
     }
 
@@ -104,6 +130,7 @@ impl Ajustes {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::parametrico::desde_bandas;
 
     fn resultado(setting: Setting, applied: bool) -> Outcome {
         Outcome {
@@ -202,6 +229,43 @@ mod tests {
         ajustes.leido(Setting::Sidetone(3));
         assert!(ajustes.leido(Setting::Sidetone(6)));
         assert_eq!(ajustes.valor(Clave::Sidetone), Some(Setting::Sidetone(6)));
+    }
+
+    #[test]
+    fn al_volver_a_bandas_se_recupera_la_ultima_curva() {
+        let mut ajustes = Ajustes::default();
+        let curva = [1.0; 10];
+        ajustes.elegir(Setting::EqualizerCurve(curva));
+        ajustes.elegir(Setting::EqualizerParametric(desde_bandas(curva)));
+        assert_eq!(ajustes.de_vuelta_a_bandas(), Setting::EqualizerCurve(curva));
+    }
+
+    #[test]
+    fn un_preset_tambien_cuenta_como_ultimo_valor_de_bandas() {
+        let mut ajustes = Ajustes::default();
+        ajustes.poner(Setting::EqualizerPreset(2), Estado::Aplicado);
+        ajustes.elegir(Setting::EqualizerParametric(desde_bandas([0.0; 10])));
+        assert_eq!(ajustes.de_vuelta_a_bandas(), Setting::EqualizerPreset(2));
+    }
+
+    #[test]
+    fn sin_valor_de_bandas_previo_se_vuelve_a_la_curva_plana() {
+        let mut ajustes = Ajustes::default();
+        ajustes.elegir(Setting::EqualizerParametric(desde_bandas([0.0; 10])));
+        assert_eq!(
+            ajustes.de_vuelta_a_bandas(),
+            Setting::EqualizerCurve([0.0; 10])
+        );
+    }
+
+    #[test]
+    fn se_puede_recordar_un_valor_de_bandas_guardado() {
+        let mut ajustes = Ajustes::default();
+        ajustes.recordar_bandas(Setting::EqualizerCurve([2.0; 10]));
+        assert_eq!(
+            ajustes.ultima_de_bandas(),
+            Some(Setting::EqualizerCurve([2.0; 10]))
+        );
     }
 
     #[test]

@@ -34,7 +34,9 @@ fn opciones_esperadas(ajuste: Setting) -> Vec<String> {
         Setting::Lights(on) => ("-l", u8::from(on).to_string()),
         Setting::VoicePrompts(on) => ("-v", u8::from(on).to_string()),
         Setting::MicMuteLed(on) => ("--microphone-mute-led-brightness", u8::from(on).to_string()),
-        Setting::EqualizerCurve(_) => unreachable!("las curvas se comprueban banda a banda"),
+        Setting::EqualizerCurve(_) | Setting::EqualizerParametric(_) => {
+            unreachable!("las curvas y el paramétrico se comprueban filtro a filtro")
+        }
     };
     vec![opcion.to_string(), valor]
 }
@@ -129,7 +131,8 @@ fn ajustada_a_mano(m: &mut Mundo) {
     m.aplicar(Setting::EqualizerCurve(con_banda([0.0; 10], 0, 3.0)));
 }
 
-#[when(regex = r"^la guardo con el nombre (.+)$")]
+// "la guardo" (una curva) o "lo guardo" (un ajuste paramétrico).
+#[when(regex = r"^l[ao] guardo con el nombre (.+)$")]
 fn la_guardo(m: &mut Mundo, nombre: String) {
     m.coordinador()
         .guardar_curva(&nombre)
@@ -246,7 +249,7 @@ fn respuesta_con_exito(capacidades: &[&str]) -> String {
 
 /// Elige un ajuste en la ventana. Si ningún paso anterior preparó otra respuesta, los G522
 /// conectados lo aceptan.
-fn elegir(m: &mut Mundo, ajuste: Setting) {
+pub(crate) fn elegir(m: &mut Mundo, ajuste: Setting) {
     if m.falso.sin_respuestas() {
         m.falso
             .responder_json(&respuesta_con_exito(&[ajuste.capability()]), true);

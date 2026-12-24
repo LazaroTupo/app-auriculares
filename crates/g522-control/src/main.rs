@@ -4,6 +4,7 @@
 //! habla con GTK por canales.
 
 mod avisos;
+mod editor_parametrico;
 mod icon;
 mod tray;
 mod window;

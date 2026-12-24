@@ -201,11 +201,13 @@ You or the AI write this at the end of every session. The part above is generate
   - **US-11 construida** (`03874d9`): LED del micrófono, apagado automático, luces (con el aviso de RULE-07) y avisos de voz.
   - **US-12 construida**: los ajustes y las curvas propias se guardan en `~/.config/g522-control/perfiles.json` (perfil "Predeterminado") y su estado en `~/.local/state/g522-control/estado.json`, con escritura atómica (NFR-10). Un archivo dañado se aparta como `.dañado`.
   - **FT-03 construida.** El usuario comprobó a mano US-10 a US-12: el sidetone y los demás ajustes se notan en los auriculares, y los valores se guardan al salir. Pendiente: la prueba de NFR-10 con `SIGKILL` durante el guardado.
+  - **FT-06 construida** (US-21 y US-22): el ecualizador paramétrico en la ventana, con el selector de modo, la gráfica con los puntos que se arrastran y la campana del filtro elegido, y los campos de frecuencia, ganancia y Q. Pasar a paramétrico conserva el sonido (RULE-19) y volver aplica el último valor de 10 bandas, también tras reiniciar (RULE-20). Las curvas propias pueden ser paramétricas. La prueba de contrato confirma que headsetcontrol acepta el formato. Pendiente: la comprobación a mano.
+  - 30 pruebas del binario, 127 de la biblioteca, 40 escenarios (135 pasos) y 5 de contrato.
   - **Request 0005 aceptada y aplicada:** el LED de silencio de los G522 solo se enciende o se apaga (headsetcontrol trata 1–3 como encendido), así que en la ventana es un interruptor (FR-23). Aprobados de nuevo el BRD, FT-03, la arquitectura y la guía de estilo (que añade el número del nivel junto a las escalas).
   - 25 pruebas del binario, 106 de la biblioteca, 33 escenarios (111 pasos) y 4 de contrato. Cada escenario escrito después de su lógica se comprobó con una mutación.
 
 ### Next
-- Fase 4 · Construcción, siguiente: FT-06 (US-21 y US-22), siguiendo `docs/ui/style-guide.md` y los mockups.
+- Fase 4 · Construcción, siguiente: FT-04 (perfiles) y FT-05 (reaplicación al reconectar), siguiendo `docs/ui/style-guide.md` y los mockups.
 - El subtítulo de la ventana ("Conectados · 47 %", "Apagados" o "Sin receptor") necesita que el coordinador distinga apagados de sin receptor; hoy la vista del icono no lo hace.
 - Después: FT-04 y FT-05. Cada historia se cierra con `Closes: US-NN` en su commit.
 - Preguntas abiertas de la arquitectura: el coste de consultar cada 1,5 s (o el modo `-f`; NFR-06), y avisar al proyecto de headsetcontrol de que traduce el estado 4 como "sin cargar". Ya resueltas: el dibujo del porcentaje (ADR-0003) y el menú de ksni en Cinnamon (comprobado).

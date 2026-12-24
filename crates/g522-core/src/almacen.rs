@@ -9,7 +9,8 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::ajustes::{Ajustes, Estado};
-use crate::ecualizador::Curva;
+use crate::ecualizador::{Curva, CurvaPropia};
+use crate::parametrico::{FRECUENCIA_MAX, FRECUENCIA_MIN, Filtro, Parametrico, Q_MAX, Q_MIN};
 use crate::settings::{Clave, Setting};
 
 /// La versión del formato de los archivos.
@@ -132,6 +133,14 @@ impl Almacen {
             .map(|e| e.estados)
             .unwrap_or_default();
         if let Some(perfil) = archivo.perfiles.get(&archivo.perfil_activo) {
+            // Primero el último valor de 10 bandas; si el activo es de bandas, lo sustituye.
+            if let Some(bandas) = perfil
+                .ultimo_de_bandas
+                .as_ref()
+                .and_then(Ecualizador::a_ajuste)
+            {
+                ajustes.recordar_bandas(bandas);
+            }
             for ajuste in perfil.ajustes() {
                 // Un valor sin estado guardado no se sabe si llegó: queda pendiente.
                 let estado = estados
@@ -142,9 +151,17 @@ impl Almacen {
                 ajustes.poner(ajuste, estado);
             }
         }
-        for (nombre, curva) in archivo.curvas {
-            if curva_valida(&curva) {
-                let _ = ajustes.curvas_mut().guardar(&nombre, curva);
+        for (nombre, guardada) in archivo.curvas {
+            let propia = match guardada {
+                CurvaGuardada::Bandas(curva) => {
+                    curva_valida(&curva).then_some(CurvaPropia::Bandas(curva))
+                }
+                CurvaGuardada::Parametrica { filtros } => {
+                    filtros_validos(&filtros).map(CurvaPropia::Parametrica)
+                }
+            };
+            if let Some(propia) = propia {
+                let _ = ajustes.curvas_mut().guardar(&nombre, propia);
             }
         }
         ajustes
@@ -158,11 +175,20 @@ impl Almacen {
             perfil.poner(ajuste);
             estados.insert(ajuste.clave(), estado);
         }
+        perfil.ultimo_de_bandas = ajustes.ultima_de_bandas().and_then(Ecualizador::desde);
         let curvas = ajustes
             .curvas()
             .nombres()
             .into_iter()
-            .filter_map(|n| ajustes.curvas().curva(n).map(|c| (n.to_string(), c)))
+            .filter_map(|n| {
+                let guardada = match ajustes.curvas().curva(n)? {
+                    CurvaPropia::Bandas(curva) => CurvaGuardada::Bandas(curva),
+                    CurvaPropia::Parametrica(filtros) => CurvaGuardada::Parametrica {
+                        filtros: filtros.map(FiltroGuardado::from),
+                    },
+                };
+                Some((n.to_string(), guardada))
+            })
             .collect();
         let archivo = ArchivoPerfiles {
             version: VERSION,
@@ -189,15 +215,7 @@ fn a_json(valor: &impl Serialize) -> std::io::Result<String> {
 impl Perfil {
     /// Los valores del perfil que están dentro de rango; los demás no se cargan.
     fn ajustes(&self) -> Vec<Setting> {
-        let ecualizador = self.ecualizador.as_ref().and_then(|e| match e {
-            Ecualizador::Preset { numero } if *numero < 5 => {
-                Some(Setting::EqualizerPreset(*numero))
-            }
-            Ecualizador::Curva { bandas } if curva_valida(bandas) => {
-                Some(Setting::EqualizerCurve(*bandas))
-            }
-            _ => None,
-        });
+        let ecualizador = self.ecualizador.as_ref().and_then(Ecualizador::a_ajuste);
         [
             ecualizador,
             self.sidetone.filter(|n| *n <= 9).map(Setting::Sidetone),
@@ -215,12 +233,9 @@ impl Perfil {
 
     fn poner(&mut self, ajuste: Setting) {
         match ajuste {
-            Setting::EqualizerPreset(numero) => {
-                self.ecualizador = Some(Ecualizador::Preset { numero });
-            }
-            Setting::EqualizerCurve(bandas) => {
-                self.ecualizador = Some(Ecualizador::Curva { bandas });
-            }
+            Setting::EqualizerPreset(_)
+            | Setting::EqualizerCurve(_)
+            | Setting::EqualizerParametric(_) => self.ecualizador = Ecualizador::desde(ajuste),
             Setting::Sidetone(n) => self.sidetone = Some(n),
             Setting::InactiveTime(m) => self.apagado_automatico = Some(m),
             Setting::Lights(on) => self.luces = Some(on),
@@ -237,7 +252,51 @@ struct ArchivoPerfiles {
     perfil_activo: String,
     perfiles: BTreeMap<String, Perfil>,
     #[serde(default)]
-    curvas: BTreeMap<String, Curva>,
+    curvas: BTreeMap<String, CurvaGuardada>,
+}
+
+/// Una curva propia guardada: las 10 ganancias de una curva de bandas, o los 10 filtros de un
+/// ajuste paramétrico.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(untagged)]
+enum CurvaGuardada {
+    Bandas(Curva),
+    Parametrica { filtros: [FiltroGuardado; 10] },
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+struct FiltroGuardado {
+    frecuencia: u16,
+    ganancia: f32,
+    q: f32,
+}
+
+impl From<Filtro> for FiltroGuardado {
+    fn from(f: Filtro) -> Self {
+        Self {
+            frecuencia: f.frecuencia,
+            ganancia: f.ganancia,
+            q: f.q,
+        }
+    }
+}
+
+/// Los filtros guardados, si todos están dentro de los límites (FR-42).
+fn filtros_validos(filtros: &[FiltroGuardado; 10]) -> Option<Parametrico> {
+    let validos = filtros.iter().all(|f| {
+        (FRECUENCIA_MIN..=FRECUENCIA_MAX).contains(&f.frecuencia)
+            && f.ganancia.is_finite()
+            && (-6.0..=6.0).contains(&f.ganancia)
+            && f.q.is_finite()
+            && (Q_MIN..=Q_MAX).contains(&f.q)
+    });
+    validos.then(|| {
+        filtros.map(|f| Filtro {
+            frecuencia: f.frecuencia,
+            ganancia: f.ganancia,
+            q: f.q,
+        })
+    })
 }
 
 /// Los valores de un perfil. Un ajuste sin valor no se ha elegido nunca.
@@ -255,6 +314,9 @@ struct Perfil {
     avisos_de_voz: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     led_microfono: Option<u8>,
+    /// El último valor de 10 bandas, para volver a él desde el paramétrico (RULE-20).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    ultimo_de_bandas: Option<Ecualizador>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -262,6 +324,34 @@ struct Perfil {
 enum Ecualizador {
     Preset { numero: u8 },
     Curva { bandas: Curva },
+    Parametrico { filtros: [FiltroGuardado; 10] },
+}
+
+impl Ecualizador {
+    fn desde(ajuste: Setting) -> Option<Self> {
+        match ajuste {
+            Setting::EqualizerPreset(numero) => Some(Self::Preset { numero }),
+            Setting::EqualizerCurve(bandas) => Some(Self::Curva { bandas }),
+            Setting::EqualizerParametric(filtros) => Some(Self::Parametrico {
+                filtros: filtros.map(FiltroGuardado::from),
+            }),
+            _ => None,
+        }
+    }
+
+    /// El ajuste guardado, si está dentro de rango.
+    fn a_ajuste(&self) -> Option<Setting> {
+        match self {
+            Self::Preset { numero } if *numero < 5 => Some(Setting::EqualizerPreset(*numero)),
+            Self::Curva { bandas } if curva_valida(bandas) => {
+                Some(Setting::EqualizerCurve(*bandas))
+            }
+            Self::Parametrico { filtros } => {
+                filtros_validos(filtros).map(Setting::EqualizerParametric)
+            }
+            _ => None,
+        }
+    }
 }
 
 /// `estado.json`.
@@ -412,6 +502,74 @@ pub(crate) mod tests {
                 "guardado {guardado}"
             );
         }
+    }
+
+    fn un_parametrico() -> crate::parametrico::Parametrico {
+        crate::parametrico::con_filtro(
+            crate::parametrico::desde_bandas([0.0; 10]),
+            2,
+            180.0,
+            4.0,
+            1.4,
+        )
+    }
+
+    #[test]
+    fn un_parametrico_elegido_se_conserva() {
+        let carpeta = Carpeta::nueva();
+        let mut ajustes = Ajustes::default();
+        ajustes.poner(
+            Setting::EqualizerParametric(un_parametrico()),
+            Estado::Aplicado,
+        );
+        carpeta.almacen().guardar(&ajustes).unwrap();
+        assert_eq!(carpeta.almacen().cargar(), ajustes);
+    }
+
+    #[test]
+    fn una_curva_propia_parametrica_se_conserva() {
+        let carpeta = Carpeta::nueva();
+        let mut ajustes = algunos_ajustes();
+        ajustes
+            .curvas_mut()
+            .guardar("Voz clara", un_parametrico())
+            .unwrap();
+        carpeta.almacen().guardar(&ajustes).unwrap();
+        assert_eq!(carpeta.almacen().cargar(), ajustes);
+    }
+
+    #[test]
+    fn el_ultimo_valor_de_bandas_se_conserva_con_el_parametrico_activo() {
+        let carpeta = Carpeta::nueva();
+        let mut ajustes = Ajustes::default();
+        ajustes.poner(Setting::EqualizerCurve([1.0; 10]), Estado::Aplicado);
+        ajustes.poner(
+            Setting::EqualizerParametric(un_parametrico()),
+            Estado::Aplicado,
+        );
+        carpeta.almacen().guardar(&ajustes).unwrap();
+        assert_eq!(
+            carpeta.almacen().cargar().de_vuelta_a_bandas(),
+            Setting::EqualizerCurve([1.0; 10])
+        );
+    }
+
+    #[test]
+    fn un_filtro_fuera_de_rango_no_se_carga() {
+        let carpeta = Carpeta::nueva();
+        std::fs::create_dir_all(carpeta.0.join("config")).unwrap();
+        let filtros: Vec<String> = (0..10)
+            .map(|i| {
+                let frecuencia = if i == 3 { 30_000 } else { 1000 };
+                format!("{{\"frecuencia\":{frecuencia},\"ganancia\":0.0,\"q\":0.7}}")
+            })
+            .collect();
+        let json = format!(
+            "{{\"version\":1,\"perfil_activo\":\"Predeterminado\",\"perfiles\":{{\"Predeterminado\":{{\"ecualizador\":{{\"tipo\":\"parametrico\",\"filtros\":[{}]}}}}}}}}",
+            filtros.join(",")
+        );
+        std::fs::write(carpeta.0.join("config/perfiles.json"), json).unwrap();
+        assert_eq!(carpeta.almacen().cargar().valor(Clave::Ecualizador), None);
     }
 
     #[test]

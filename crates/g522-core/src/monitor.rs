@@ -9,7 +9,7 @@ use crate::ajustes::Ajustes;
 use crate::almacen::Almacen;
 use crate::battery::{Aviso, Avisos, BatteryMonitor, TrayView};
 use crate::connection::{Connection, Lectura};
-use crate::ecualizador::{NombreInvalido, curva_de};
+use crate::ecualizador::{NombreInvalido, propia_de};
 use crate::engine::Engine;
 use crate::settings::{Clave, Setting};
 
@@ -177,7 +177,7 @@ impl<E: Engine> Monitor<E> {
     /// Guarda con `nombre` la curva que tiene ahora el ecualizador (FR-16). Si es un preset, se
     /// guardan sus ganancias.
     pub fn guardar_curva(&mut self, nombre: &str) -> Result<(), NombreInvalido> {
-        let curva = curva_de(self.ajustes.valor(Clave::Ecualizador));
+        let curva = propia_de(self.ajustes.valor(Clave::Ecualizador));
         let resultado = self.ajustes.curvas_mut().guardar(nombre, curva);
         if resultado.is_ok() {
             self.guardar();
@@ -430,7 +430,10 @@ mod tests {
         let curva = [3.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
         m.aplicar(Setting::EqualizerCurve(curva));
         m.guardar_curva("Películas").unwrap();
-        assert_eq!(m.ajustes().curvas().curva("Películas"), Some(curva));
+        assert_eq!(
+            m.ajustes().curvas().curva("Películas"),
+            Some(crate::ecualizador::CurvaPropia::Bandas(curva))
+        );
     }
 
     #[test]

@@ -8,6 +8,7 @@ mod bateria;
 mod conexion;
 mod extraer;
 mod falso;
+mod parametrico;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -21,6 +22,7 @@ use g522_core::connection::Connection;
 use g522_core::ecualizador::Curva;
 use g522_core::engine::{Device, HeadsetControlEngine, Outcome};
 use g522_core::monitor::Monitor;
+use g522_core::parametrico::Parametrico;
 use g522_core::settings::Setting;
 
 use falso::FakeRunner;
@@ -28,7 +30,7 @@ use falso::FakeRunner;
 /// Historias construidas: sus escenarios tienen que pasar. US-04 se comprueba a mano.
 const CONSTRUIDAS: &[&str] = &[
     "US-01", "US-02", "US-03", "US-05", "US-06", "US-07", "US-08", "US-09", "US-10", "US-11",
-    "US-12",
+    "US-12", "US-21", "US-22",
 ];
 
 /// Una carpeta temporal para lo que guarda un escenario, que se borra al terminar.
@@ -75,6 +77,8 @@ pub struct Mundo {
     pub elegidos: Vec<Setting>,
     /// La curva tal como queda tras mover una banda, sin enviarla.
     pub curva_editada: Option<Curva>,
+    /// Los filtros tal como quedan tras mover uno, sin enviarlos.
+    pub parametrico_editado: Option<Parametrico>,
     /// La última curva propia nombrada en un paso.
     pub curva: Option<String>,
     /// La carpeta donde el coordinador guarda los ajustes; sin ella no guarda nada.

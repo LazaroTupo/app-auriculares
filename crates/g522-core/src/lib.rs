@@ -10,5 +10,6 @@ pub mod connection;
 pub mod ecualizador;
 pub mod engine;
 pub mod monitor;
+pub mod parametrico;
 pub mod report;
 pub mod settings;

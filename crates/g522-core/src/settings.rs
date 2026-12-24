@@ -1,5 +1,7 @@
 //! Los ajustes que se pueden enviar a los G522, con sus opciones de headsetcontrol.
 
+use crate::parametrico::Parametrico;
+
 /// Un ajuste de los G522. Los rangos ya están validados por quien lo crea.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Setting {
@@ -7,6 +9,8 @@ pub enum Setting {
     EqualizerPreset(u8),
     /// Curva de 10 bandas, de −6 a +6 dB.
     EqualizerCurve([f32; 10]),
+    /// Ecualizador paramétrico: 10 filtros peaking (FT-06).
+    EqualizerParametric(Parametrico),
     /// Sidetone en los 10 pasos que guarda el auricular (0 = apagado, 9 = máximo).
     Sidetone(u8),
     /// Apagado automático en minutos (0 = nunca, hasta 90).
@@ -24,6 +28,9 @@ impl Setting {
         let (opcion, valor) = match *self {
             Self::EqualizerPreset(n) => ("-p", n.to_string()),
             Self::EqualizerCurve(curva) => ("-e", texto_de_curva(&curva)),
+            Self::EqualizerParametric(filtros) => {
+                ("--parametric-equalizer", texto_de_parametrico(&filtros))
+            }
             Self::Sidetone(nivel) => ("-s", sidetone_en_escala_128(nivel).to_string()),
             Self::InactiveTime(minutos) => ("-i", minutos.to_string()),
             Self::Lights(on) => ("-l", u8::from(on).to_string()),
@@ -38,6 +45,7 @@ impl Setting {
         match self {
             Self::EqualizerPreset(_) => "CAP_EQUALIZER_PRESET",
             Self::EqualizerCurve(_) => "CAP_EQUALIZER",
+            Self::EqualizerParametric(_) => "CAP_PARAMETRIC_EQUALIZER",
             Self::Sidetone(_) => "CAP_SIDETONE",
             Self::InactiveTime(_) => "CAP_INACTIVE_TIME",
             Self::Lights(_) => "CAP_LIGHTS",
@@ -49,7 +57,9 @@ impl Setting {
     /// Qué ajuste de los auriculares cambia.
     pub fn clave(&self) -> Clave {
         match self {
-            Self::EqualizerPreset(_) | Self::EqualizerCurve(_) => Clave::Ecualizador,
+            Self::EqualizerPreset(_) | Self::EqualizerCurve(_) | Self::EqualizerParametric(_) => {
+                Clave::Ecualizador
+            }
             Self::Sidetone(_) => Clave::Sidetone,
             Self::InactiveTime(_) => Clave::ApagadoAutomatico,
             Self::Lights(_) => Clave::Luces,
@@ -89,6 +99,18 @@ pub enum Clave {
 /// headsetcontrol recibe el sidetone de 0 a 128; el auricular guarda 10 pasos (0–9).
 fn sidetone_en_escala_128(nivel: u8) -> u32 {
     (f32::from(nivel) * 128.0 / 9.0).round() as u32
+}
+
+/// Los 10 filtros como los pide headsetcontrol: `FREQ,GAIN,Q,peaking;…`.
+fn texto_de_parametrico(filtros: &Parametrico) -> String {
+    filtros
+        .iter()
+        .map(|f| {
+            let ganancia = if f.ganancia == 0.0 { 0.0 } else { f.ganancia };
+            format!("{},{ganancia},{},peaking", f.frecuencia, f.q)
+        })
+        .collect::<Vec<_>>()
+        .join(";")
 }
 
 fn texto_de_curva(curva: &[f32; 10]) -> String {
@@ -169,6 +191,22 @@ mod tests {
         assert_eq!(preset_por_nombre("Gaming - FPS"), Some(3));
         assert_eq!(preset_por_nombre("Media"), Some(4));
         assert_eq!(preset_por_nombre("Jazz"), None);
+    }
+
+    #[test]
+    fn el_parametrico_se_envia_con_sus_10_filtros() {
+        use crate::parametrico::{con_filtro, desde_bandas};
+        let filtros = con_filtro(desde_bandas([0.0; 10]), 2, 180.0, 4.0, 1.4);
+        let ajuste = Setting::EqualizerParametric(filtros);
+        let enviado = args(ajuste);
+        assert_eq!(enviado[0], "--parametric-equalizer");
+        let partes: Vec<&str> = enviado[1].split(';').collect();
+        assert_eq!(partes.len(), 10);
+        assert_eq!(partes[0], "20,0,0.7,peaking");
+        assert_eq!(partes[2], "180,4,1.4,peaking");
+        assert_eq!(partes[9], "20000,0,0.7,peaking");
+        assert_eq!(ajuste.capability(), "CAP_PARAMETRIC_EQUALIZER");
+        assert_eq!(ajuste.clave(), Clave::Ecualizador);
     }
 
     #[test]

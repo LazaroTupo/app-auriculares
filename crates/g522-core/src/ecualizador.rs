@@ -1,8 +1,9 @@
-//! El ecualizador de 10 bandas (FT-03): de qué curva se parte, cómo se cambia una banda, las
-//! curvas propias con nombre y lo que ofrece el desplegable de la ventana.
+//! El ecualizador (FT-03 y FT-06): de qué curva se parte, cómo se cambia una banda, el paso
+//! entre 10 bandas y paramétrico, las curvas propias con nombre y lo que ofrece el desplegable.
 
 use std::collections::BTreeMap;
 
+use crate::parametrico::{Parametrico, desde_bandas};
 use crate::settings::{PRESETS, Setting};
 
 /// Una curva: la ganancia en dB de cada una de las 10 bandas.
@@ -56,6 +57,28 @@ pub fn nombre_de_banda(banda: usize) -> String {
     }
 }
 
+/// Si el valor del ecualizador es un ajuste paramétrico.
+pub fn es_parametrico(valor: Option<Setting>) -> bool {
+    matches!(valor, Some(Setting::EqualizerParametric(_)))
+}
+
+/// El paramétrico al que se pasa desde el valor actual: si ya lo es, el mismo; si no, el que suena
+/// igual que las 10 bandas que se ven (RULE-19).
+pub fn a_parametrico(valor: Option<Setting>) -> Setting {
+    match valor {
+        Some(parametrico @ Setting::EqualizerParametric(_)) => parametrico,
+        otro => Setting::EqualizerParametric(desde_bandas(curva_de(otro))),
+    }
+}
+
+/// Lo que se guarda como curva propia a partir del valor actual del ecualizador.
+pub fn propia_de(valor: Option<Setting>) -> CurvaPropia {
+    match valor {
+        Some(Setting::EqualizerParametric(filtros)) => CurvaPropia::Parametrica(filtros),
+        otro => CurvaPropia::Bandas(curva_de(otro)),
+    }
+}
+
 /// Redondea a pasos de 0,5 dB dentro de −6…+6 dB.
 fn en_pasos(db: f32) -> f32 {
     ((db / PASO_DB).round() * PASO_DB).clamp(MIN_DB, MAX_DB)
@@ -70,9 +93,38 @@ pub enum NombreInvalido {
     Repetido,
 }
 
+/// Una curva propia: de 10 bandas o paramétrica (FR-16).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum CurvaPropia {
+    Bandas(Curva),
+    Parametrica(Parametrico),
+}
+
+impl CurvaPropia {
+    /// El ajuste que la aplica.
+    pub fn ajuste(&self) -> Setting {
+        match *self {
+            Self::Bandas(curva) => Setting::EqualizerCurve(curva),
+            Self::Parametrica(filtros) => Setting::EqualizerParametric(filtros),
+        }
+    }
+}
+
+impl From<Curva> for CurvaPropia {
+    fn from(curva: Curva) -> Self {
+        Self::Bandas(curva)
+    }
+}
+
+impl From<Parametrico> for CurvaPropia {
+    fn from(filtros: Parametrico) -> Self {
+        Self::Parametrica(filtros)
+    }
+}
+
 /// Las curvas propias, con nombres únicos (FR-16, FR-17).
 #[derive(Debug, Clone, Default, PartialEq)]
-pub struct Curvas(BTreeMap<String, Curva>);
+pub struct Curvas(BTreeMap<String, CurvaPropia>);
 
 impl Curvas {
     /// Comprueba un nombre y lo devuelve sin espacios a los lados. `actual` es el nombre que
@@ -88,9 +140,13 @@ impl Curvas {
         Ok(limpio.to_string())
     }
 
-    pub fn guardar(&mut self, nombre: &str, curva: Curva) -> Result<(), NombreInvalido> {
+    pub fn guardar(
+        &mut self,
+        nombre: &str,
+        curva: impl Into<CurvaPropia>,
+    ) -> Result<(), NombreInvalido> {
         let nombre = self.validar(nombre, None)?;
-        self.0.insert(nombre, curva);
+        self.0.insert(nombre, curva.into());
         Ok(())
     }
 
@@ -111,12 +167,12 @@ impl Curvas {
         self.0.keys().map(String::as_str).collect()
     }
 
-    pub fn curva(&self, nombre: &str) -> Option<Curva> {
+    pub fn curva(&self, nombre: &str) -> Option<CurvaPropia> {
         self.0.get(nombre).copied()
     }
 
     /// El nombre de la curva propia igual a `curva`, si la hay.
-    pub fn nombre_de(&self, curva: &Curva) -> Option<&str> {
+    pub fn nombre_de(&self, curva: &CurvaPropia) -> Option<&str> {
         self.0
             .iter()
             .find(|(_, propia)| *propia == curva)
@@ -129,8 +185,21 @@ impl Curvas {
 pub enum Opcion {
     Preset(u8),
     Propia(String),
+    PropiaParametrica(String),
     /// La curva que se ha movido a mano y no está guardada. Solo aparece mientras es la activa.
     AMano,
+    /// Lo mismo, con el ecualizador paramétrico.
+    AManoParametrico,
+}
+
+impl Opcion {
+    /// Si es una curva propia, su nombre.
+    pub fn nombre_propio(&self) -> Option<&str> {
+        match self {
+            Self::Propia(nombre) | Self::PropiaParametrica(nombre) => Some(nombre),
+            _ => None,
+        }
+    }
 }
 
 impl Opcion {
@@ -140,7 +209,9 @@ impl Opcion {
                 .get(usize::from(*numero))
                 .map_or_else(|| format!("Preset {numero}"), |nombre| nombre.to_string()),
             Self::Propia(nombre) => format!("Curva propia: {nombre}"),
+            Self::PropiaParametrica(nombre) => format!("Curva propia: {nombre} (paramétrica)"),
             Self::AMano => "Curva ajustada a mano (sin guardar)".into(),
+            Self::AManoParametrico => "Ajuste paramétrico a mano (sin guardar)".into(),
         }
     }
 }
@@ -152,22 +223,29 @@ pub fn opciones(valor: Option<Setting>, curvas: &Curvas) -> (Vec<Opcion>, Option
         .filter_map(|n| u8::try_from(n).ok())
         .map(Opcion::Preset)
         .collect();
-    lista.extend(
-        curvas
-            .nombres()
-            .into_iter()
-            .map(|nombre| Opcion::Propia(nombre.to_string())),
-    );
+    lista.extend(curvas.0.iter().map(|(nombre, curva)| match curva {
+        CurvaPropia::Bandas(_) => Opcion::Propia(nombre.clone()),
+        CurvaPropia::Parametrica(_) => Opcion::PropiaParametrica(nombre.clone()),
+    }));
     let elegida = match valor {
         Some(Setting::EqualizerPreset(numero)) => {
             lista.iter().position(|o| *o == Opcion::Preset(numero))
         }
-        Some(Setting::EqualizerCurve(curva)) => match curvas.nombre_de(&curva) {
+        Some(Setting::EqualizerCurve(curva)) => match curvas.nombre_de(&curva.into()) {
             Some(nombre) => lista
                 .iter()
                 .position(|o| matches!(o, Opcion::Propia(p) if p == nombre)),
             None => {
                 lista.push(Opcion::AMano);
+                Some(lista.len() - 1)
+            }
+        },
+        Some(Setting::EqualizerParametric(filtros)) => match curvas.nombre_de(&filtros.into()) {
+            Some(nombre) => lista
+                .iter()
+                .position(|o| matches!(o, Opcion::PropiaParametrica(p) if p == nombre)),
+            None => {
+                lista.push(Opcion::AManoParametrico);
                 Some(lista.len() - 1)
             }
         },
@@ -229,7 +307,10 @@ mod tests {
         let mut curvas = Curvas::default();
         curvas.guardar("  Películas ", [1.0; 10]).unwrap();
         assert_eq!(curvas.nombres(), ["Películas"]);
-        assert_eq!(curvas.curva("Películas"), Some([1.0; 10]));
+        assert_eq!(
+            curvas.curva("Películas"),
+            Some(CurvaPropia::Bandas([1.0; 10]))
+        );
     }
 
     #[test]
@@ -251,7 +332,10 @@ mod tests {
         );
         curvas.renombrar("Cine", "Películas").unwrap();
         assert_eq!(curvas.nombres(), ["Películas", "Voz"]);
-        assert_eq!(curvas.curva("Películas"), Some([1.0; 10]));
+        assert_eq!(
+            curvas.curva("Películas"),
+            Some(CurvaPropia::Bandas([1.0; 10]))
+        );
         assert_eq!(curvas.renombrar("Voz", "Voz"), Ok(()));
     }
 
@@ -267,8 +351,8 @@ mod tests {
     fn se_reconoce_la_curva_propia_por_sus_valores() {
         let mut curvas = Curvas::default();
         curvas.guardar("Cine", [1.0; 10]).unwrap();
-        assert_eq!(curvas.nombre_de(&[1.0; 10]), Some("Cine"));
-        assert_eq!(curvas.nombre_de(&PLANA), None);
+        assert_eq!(curvas.nombre_de(&[1.0; 10].into()), Some("Cine"));
+        assert_eq!(curvas.nombre_de(&PLANA.into()), None);
     }
 
     #[test]
@@ -295,6 +379,74 @@ mod tests {
             opciones(Some(Setting::EqualizerCurve([2.0; 10])), &Curvas::default());
         assert_eq!(lista.last(), Some(&Opcion::AMano));
         assert_eq!(elegida, Some(lista.len() - 1));
+    }
+
+    fn un_parametrico() -> Parametrico {
+        crate::parametrico::con_filtro(desde_bandas(PLANA), 2, 180.0, 4.0, 1.4)
+    }
+
+    #[test]
+    fn pasar_a_parametrico_parte_de_las_bandas_que_se_ven() {
+        let curva = con_banda(PLANA, 5, 3.0);
+        assert_eq!(
+            a_parametrico(Some(Setting::EqualizerCurve(curva))),
+            Setting::EqualizerParametric(desde_bandas(curva))
+        );
+        assert_eq!(
+            a_parametrico(Some(Setting::EqualizerPreset(3))),
+            Setting::EqualizerParametric(desde_bandas(curva_de(Some(Setting::EqualizerPreset(3)))))
+        );
+        assert_eq!(
+            a_parametrico(None),
+            Setting::EqualizerParametric(desde_bandas(PLANA))
+        );
+    }
+
+    #[test]
+    fn si_ya_es_parametrico_se_queda_igual() {
+        let valor = Setting::EqualizerParametric(un_parametrico());
+        assert_eq!(a_parametrico(Some(valor)), valor);
+        assert!(es_parametrico(Some(valor)));
+        assert!(!es_parametrico(Some(Setting::EqualizerPreset(0))));
+    }
+
+    #[test]
+    fn la_curva_propia_se_guarda_con_su_tipo() {
+        assert_eq!(
+            propia_de(Some(Setting::EqualizerParametric(un_parametrico()))),
+            CurvaPropia::Parametrica(un_parametrico())
+        );
+        assert_eq!(
+            propia_de(Some(Setting::EqualizerPreset(3))),
+            CurvaPropia::Bandas(curva_de(Some(Setting::EqualizerPreset(3))))
+        );
+    }
+
+    #[test]
+    fn el_desplegable_marca_una_curva_propia_parametrica() {
+        let mut curvas = Curvas::default();
+        curvas.guardar("Voz clara", un_parametrico()).unwrap();
+        let (lista, elegida) = opciones(
+            Some(Setting::EqualizerParametric(un_parametrico())),
+            &curvas,
+        );
+        assert_eq!(lista[5], Opcion::PropiaParametrica("Voz clara".into()));
+        assert_eq!(elegida, Some(5));
+        assert_eq!(lista[5].texto(), "Curva propia: Voz clara (paramétrica)");
+    }
+
+    #[test]
+    fn un_parametrico_a_mano_aparece_como_sin_guardar() {
+        let (lista, elegida) = opciones(
+            Some(Setting::EqualizerParametric(un_parametrico())),
+            &Curvas::default(),
+        );
+        assert_eq!(lista.last(), Some(&Opcion::AManoParametrico));
+        assert_eq!(elegida, Some(lista.len() - 1));
+        assert_eq!(
+            Opcion::AManoParametrico.texto(),
+            "Ajuste paramétrico a mano (sin guardar)"
+        );
     }
 
     #[test]
