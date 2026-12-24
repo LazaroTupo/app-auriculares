@@ -145,7 +145,7 @@ impl Ventana {
             let Ok(numero) = u8::try_from(fila) else {
                 return;
             };
-            estado_c.set_text("… Aplicando");
+            estado_c.set_text("Aplicando…");
             if ordenes
                 .send(Orden::Aplicar(Setting::EqualizerPreset(numero)))
                 .is_err()

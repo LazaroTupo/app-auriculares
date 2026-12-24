@@ -22,9 +22,9 @@ impl Estado {
     /// El texto que se ve junto al ajuste (`docs/ui/style-guide.md`).
     pub fn texto(self) -> &'static str {
         match self {
-            Self::SinAplicar => "— Sin aplicar",
-            Self::Pendiente => "⏳ Pendiente",
-            Self::Aplicado => "✓ Aplicado",
+            Self::SinAplicar => "Sin aplicar",
+            Self::Pendiente => "Pendiente",
+            Self::Aplicado => "Aplicado",
         }
     }
 }
@@ -132,9 +132,9 @@ mod tests {
     }
 
     #[test]
-    fn cada_estado_tiene_su_texto() {
-        assert_eq!(Estado::Aplicado.texto(), "✓ Aplicado");
-        assert_eq!(Estado::Pendiente.texto(), "⏳ Pendiente");
-        assert_eq!(Estado::SinAplicar.texto(), "— Sin aplicar");
+    fn cada_estado_tiene_su_texto_sin_emojis() {
+        assert_eq!(Estado::Aplicado.texto(), "Aplicado");
+        assert_eq!(Estado::Pendiente.texto(), "Pendiente");
+        assert_eq!(Estado::SinAplicar.texto(), "Sin aplicar");
     }
 }

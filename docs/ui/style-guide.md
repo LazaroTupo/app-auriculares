@@ -70,7 +70,7 @@ La fuente es la del escritorio, que Cinnamon fija en la configuración de GTK (e
     - **10 bandas:** 10 escalas verticales de 150 px, con su valor encima y la frecuencia debajo.
     - **Paramétrico:** gráfica de 190 px de alto, de 20 Hz a 20 kHz en escala logarítmica y de −9 a +9 dB, con líneas en −6, −3, 0, +3 y +6. Debajo, la fila "Filtro [n] · frecuencia Hz · ganancia dB · Q", y una nota tenue: "Arrastra un punto o escribe sus valores. Discontinua: el filtro elegido. Continua: todos juntos."
 - **Menú de perfiles:** un `Popover` con tres partes separadas:
-  - los perfiles, con ✓ en el activo y × para borrar los demás (RULE-12);
+  - los perfiles, con el activo marcado por el indicador de radio del tema (no un símbolo de texto) y el icono `window-close-symbolic` para borrar los demás (RULE-12);
   - "Guardar como perfil nuevo…" y "Renombrar perfil…";
   - "Exportar perfiles…" e "Importar perfiles…".
 
@@ -83,5 +83,6 @@ La fuente es la del escritorio, que Cinnamon fija en la configuración de GTK (e
 ## Texts
 - Español, con mayúscula solo al principio. Las unidades llevan espacio: "47 %", "30 min", "180 Hz". Los decimales llevan coma: "+3,5 dB" y "Q 1,4".
 - Los botones dicen lo que hacen. Llevan "…" cuando abren un diálogo antes de actuar, como "Guardar curva…" o "Exportar perfiles…".
-- **Estado de cada ajuste (FR-24):** "✓ Aplicado", "⏳ Pendiente" o "— Sin aplicar". Mientras headsetcontrol responde se ve "… Aplicando", menos de un segundo.
+- **Sin emojis** en ningún texto de la interfaz, por decisión del usuario (2026-12-23). Los estados se distinguen por la palabra; si hace falta un símbolo, es un icono simbólico del tema.
+- **Estado de cada ajuste (FR-24):** "Aplicado", "Pendiente" o "Sin aplicar", en tenue. Mientras headsetcontrol responde se ve "Aplicando…", menos de un segundo.
 - **Estado de los auriculares en el subtítulo:** "Conectados · 47 %", "Conectados · 47 % · cargando", "Apagados" o "Sin receptor".
