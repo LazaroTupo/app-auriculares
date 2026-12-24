@@ -19,7 +19,7 @@ zbus = { version = "5.13.2", default-features = false, features = ["tokio", "blo
 # Paquete .deb (`cargo deb -p g522-control`, `docs/architecture.md`): el binario, la entrada del
 # menú y la de arranque con la sesión (FR-34). headsetcontrol viene del PPA ppa:sapd/headsetcontrol.
 [package.metadata.deb]
-maintainer = "Lazaro"
+maintainer = "Lazaro <daniel.lorenzoramos31@gmail.com>"
 copyright = "2026, Lazaro"
 section = "utils"
 priority = "optional"

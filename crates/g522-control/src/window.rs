@@ -8,6 +8,7 @@ use std::sync::mpsc::Sender;
 use std::time::Duration;
 
 use g522_core::ajustes::{Ajustes, Estado};
+use g522_core::compat::Compatibility;
 use g522_core::connection::EstadoDeLosAuriculares;
 use g522_core::ecualizador::{
     self, BANDAS, Opcion, con_banda, curva_de, es_parametrico, filtros_de, nombre_de_banda,
@@ -37,6 +38,12 @@ fn fila_elegida(elegida: Option<usize>) -> u32 {
 /// Los dB de una banda como se muestran: "+3,5" en español y "+3.5" en inglés (RULE-24).
 fn texto_db(db: f32) -> String {
     texto_de_ganancia(db, idioma::actual())
+}
+
+/// Lo que la ventana hace con la comprobación de headsetcontrol al arrancar (US-01): el aviso que
+/// muestra, si hay alguno, y si los controles quedan activos (FR-01, FR-02).
+fn aviso_de_compatibilidad(compat: &Compatibility, idioma: Idioma) -> (Option<String>, bool) {
+    (compat.notice(idioma), compat.controls_enabled())
 }
 
 /// GTK escribe "(None)" en un desplegable sin nada elegido y no deja cambiarlo. Se busca su
@@ -224,6 +231,10 @@ struct Controles {
     lista_perfiles: gtk::Box,
     /// Debajo del título, el estado de los auriculares: "Conectados · 47 %", "Apagados"…
     subtitulo: gtk::Label,
+    /// Encima de los ajustes, el aviso de la comprobación de headsetcontrol (US-01).
+    aviso: gtk::Label,
+    /// Todos los ajustes: se desactivan si headsetcontrol falta o no es compatible (FR-02).
+    contenido: gtk::Box,
     eq: gtk::DropDown,
     /// Lo que ofrece cada fila del desplegable, en el mismo orden.
     opciones: RefCell<Vec<Opcion>>,
@@ -264,6 +275,8 @@ pub struct Ventana {
     ajustes: RefCell<Ajustes>,
     /// Lo último que se sabe de los auriculares, para el subtítulo.
     estado_auriculares: Cell<Option<EstadoDeLosAuriculares>>,
+    /// El resultado de comprobar headsetcontrol al arrancar.
+    compatibilidad: RefCell<Option<Compatibility>>,
     controles: RefCell<Option<Controles>>,
 }
 
@@ -274,6 +287,7 @@ impl Ventana {
             ordenes,
             ajustes: RefCell::default(),
             estado_auriculares: Cell::default(),
+            compatibilidad: RefCell::default(),
             controles: RefCell::default(),
         })
     }
@@ -285,6 +299,7 @@ impl Ventana {
             *self.controles.borrow_mut() = Some(controles);
             self.pintar();
             self.pintar_estado();
+            self.pintar_compatibilidad();
         }
         if let Some(c) = self.controles.borrow().as_ref() {
             c.ventana.present();
@@ -314,6 +329,7 @@ impl Ventana {
             let controles = self.construir_en(ventana);
             *self.controles.borrow_mut() = Some(controles);
             self.pintar_estado();
+            self.pintar_compatibilidad();
         }
         self.pintar();
     }
@@ -322,6 +338,24 @@ impl Ventana {
     pub fn mostrar_estado(&self, estado: EstadoDeLosAuriculares) {
         self.estado_auriculares.set(Some(estado));
         self.pintar_estado();
+    }
+
+    /// El coordinador manda el resultado de comprobar headsetcontrol al arrancar (US-01).
+    pub fn mostrar_compatibilidad(&self, compat: Compatibility) {
+        *self.compatibilidad.borrow_mut() = Some(compat);
+        self.pintar_compatibilidad();
+    }
+
+    fn pintar_compatibilidad(&self) {
+        let controles = self.controles.borrow();
+        let (Some(c), Some(compat)) = (controles.as_ref(), self.compatibilidad.borrow().clone())
+        else {
+            return;
+        };
+        let (aviso, activos) = aviso_de_compatibilidad(&compat, idioma::actual());
+        c.aviso.set_label(aviso.as_deref().unwrap_or_default());
+        c.aviso.set_visible(aviso.is_some());
+        c.contenido.set_sensitive(activos);
     }
 
     fn pintar_estado(&self) {
@@ -1199,8 +1233,24 @@ impl Ventana {
         titulo.append(&subtitulo);
         barra.set_title_widget(Some(&titulo));
         ventana.set_titlebar(Some(&barra));
-        ventana.set_child(Some(&caja));
+        // El aviso de headsetcontrol, si hace falta, va encima de los ajustes y no se desactiva
+        // con ellos (US-01).
+        let aviso = gtk::Label::new(None);
+        aviso.add_css_class("error");
+        aviso.set_wrap(true);
+        aviso.set_xalign(0.0);
+        aviso.set_selectable(true);
+        aviso.set_margin_top(14);
+        aviso.set_margin_start(18);
+        aviso.set_margin_end(18);
+        aviso.set_visible(false);
+        let raiz = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        raiz.append(&aviso);
+        raiz.append(&caja);
+        ventana.set_child(Some(&raiz));
         Controles {
+            aviso,
+            contenido: caja,
             ventana,
             menu_perfil,
             lista_perfiles,
@@ -1346,6 +1396,38 @@ fn validar_nombre(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn con_headsetcontrol_compatible_no_hay_aviso_y_los_controles_quedan_activos() {
+        let compat = Compatibility::Ready {
+            version: "4.4.0".into(),
+            api_version: "1.10".into(),
+        };
+        assert_eq!(
+            aviso_de_compatibilidad(&compat, Idioma::Espanol),
+            (None, true)
+        );
+    }
+
+    #[test]
+    fn sin_headsetcontrol_se_explica_como_instalarlo_y_los_controles_se_desactivan() {
+        let (aviso, activos) =
+            aviso_de_compatibilidad(&Compatibility::NotInstalled, Idioma::Ingles);
+        let aviso = aviso.expect("hay aviso");
+        assert!(aviso.contains("ppa:sapd/headsetcontrol"), "{aviso}");
+        assert!(aviso.starts_with("headsetcontrol was not found"), "{aviso}");
+        assert!(!activos);
+    }
+
+    #[test]
+    fn con_una_version_incompatible_se_avisa_y_los_controles_se_desactivan() {
+        let compat = Compatibility::Incompatible {
+            api_version: "2.0".into(),
+        };
+        let (aviso, activos) = aviso_de_compatibilidad(&compat, Idioma::Espanol);
+        assert!(aviso.is_some_and(|a| a.contains("2.0")));
+        assert!(!activos);
+    }
 
     #[test]
     fn se_marca_la_fila_de_la_opcion_elegida() {

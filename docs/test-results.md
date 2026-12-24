@@ -7,7 +7,7 @@ Results only, not the requirements nor the strategy: every row cites by its ID w
 - **Fecha:** 2026-12-24, en el equipo de desarrollo (Linux Mint 22.3, Cinnamon sobre X11, GTK 4.14, headsetcontrol 4.4.0), en la rama `construccion/ft-03`.
 - **Escenarios:** `G522_RESULTADOS=<archivo> cargo test -p g522-core --test escenarios` ejecuta los bloques `gherkin` de `docs/requirements/features/` con el motor falso y el reloj simulado, y escribe el resultado de cada escenario. Los resultados a mano vienen de las pasadas del usuario con los G522 que recoge el ROADMAP.
 - **Resto:** `cargo test` (37 pruebas del binario, 176 de la biblioteca, 62 escenarios, NFR-10 y NFR-11), `cargo test -- --ignored contrato` (5 de 5 contra el simulador del headsetcontrol instalado), `cargo llvm-cov -p g522-core`, `cargo deb -p g522-control`, `quoralfw audit .` y mediciones con la aplicación en marcha (AT-SPI, D-Bus, `/proc` y `ss`). Los scripts de medición se describen en cada fila.
-- **Resultado:** de los 64 escenarios de FT-01 a FT-06, 64 pass y 0 fail. FT-07 (idioma de la interfaz, request 0007) está construida: sus 5 escenarios pasan en automático y falta su pasada a mano. De 21 NFR, 9 pass, 0 fail y 12 pendientes de medir a mano con los G522, en la máquina virtual limpia o con días de uso. FT-01 a FT-06 quedan probadas; a FT-07 le falta la pasada a mano.
+- **Resultado:** de 69 escenarios, 69 pass y 0 fail (FT-07, el idioma de la interfaz, entró con la request 0007). De 21 NFR, 10 pass, 0 fail y 11 pendientes de medir a mano con los G522, en la máquina virtual limpia o con días de uso. Las 7 funcionalidades de la 1.0.0 quedan probadas.
 
 ## Success criteria of the BRD
 
@@ -86,11 +86,11 @@ Results only, not the requirements nor the strategy: every row cites by its ID w
 | US-22 | la curva muestra el efecto de los filtros | pass | Automático (cucumber, 2026-12-24) y a mano por el usuario con los G522 (FT-06 y request 0006) |
 | US-22 | arrastrar un filtro en la curva | pass | Automático (cucumber, 2026-12-24) y a mano por el usuario con los G522 (FT-06 y request 0006) |
 | US-22 | guardar un ajuste paramétrico | pass | Automático (cucumber, 2026-12-24) y a mano por el usuario con los G522 (FT-06 y request 0006) |
-| US-23 | cambiar a inglés | pendiente | Automático (cucumber, 2026-12-24): pass. Falta la pasada a mano por la ventana y la bandeja en inglés (A + manual) |
-| US-23 | los avisos siguen el idioma | pendiente | Automático (cucumber, 2026-12-24): pass. Falta la pasada a mano por la ventana y la bandeja en inglés (A + manual) |
-| US-23 | el idioma se recuerda | pendiente | Automático (cucumber, 2026-12-24): pass. Falta la pasada a mano por la ventana y la bandeja en inglés (A + manual) |
-| US-23 | sin idioma elegido | pendiente | Automático (cucumber, 2026-12-24): pass. Falta la pasada a mano por la ventana y la bandeja en inglés (A + manual) |
-| US-23 | los números siguen el idioma | pendiente | Automático (cucumber, 2026-12-24): pass. Falta la pasada a mano por la ventana y la bandeja en inglés (A + manual) |
+| US-23 | cambiar a inglés | pass | Automático (cucumber, 2026-12-24) y a mano: el usuario reinstaló el `.deb` y comprobó el 2026-12-24 que la interfaz cambia de idioma y que se guarda |
+| US-23 | los avisos siguen el idioma | pass | Automático (cucumber, 2026-12-24) y a mano: el usuario reinstaló el `.deb` y comprobó el 2026-12-24 que la interfaz cambia de idioma y que se guarda |
+| US-23 | el idioma se recuerda | pass | Automático (cucumber, 2026-12-24) y a mano: el usuario reinstaló el `.deb` y comprobó el 2026-12-24 que la interfaz cambia de idioma y que se guarda |
+| US-23 | sin idioma elegido | pass | Automático (cucumber, 2026-12-24) y a mano: el usuario reinstaló el `.deb` y comprobó el 2026-12-24 que la interfaz cambia de idioma y que se guarda |
+| US-23 | los números siguen el idioma | pass | Automático (cucumber, 2026-12-24) y a mano: el usuario reinstaló el `.deb` y comprobó el 2026-12-24 que la interfaz cambia de idioma y que se guarda |
 
 ## Non-functional requirements
 
@@ -112,7 +112,7 @@ Results only, not the requirements nor the strategy: every row cites by its ID w
 | NFR-14 | 10 de 10 valores legibles a 22 y 32 px en dos temas | Sin medir: capturas del panel con Mint-Y claro y Mint-Y-Dark. El icono se revisó a mano en el panel oscuro (US-05, 2026-12-23) | pendiente |
 | NFR-15 | 0 colores o CSS propios fuera del icono, y 0 textos ilegibles en 2 temas | 0: la ventana solo usa clases del tema (`dim-label`, `error`, `flat`, `linked`, `suggested-action`) y la gráfica pinta con los colores del tema. Capturas de las dos vistas con Mint-Y-Aqua y Mint-Y-Dark-Aqua, todo legible | pass |
 | NFR-16 | 100 % de los controles con teclado y nombre accesible | 39 de 39 controles con nombre accesible y alcanzables con el foco (recorrido por AT-SPI de la ventana, las dos vistas y el menú de perfiles). Falta la pasada a mano con Tab y Orca | pendiente |
-| NFR-17 | 100 % de los textos propios visibles en español y en inglés (request 0007) | La prueba automática recorre los textos del catálogo (ADR-0004) en los dos idiomas: todos están en los dos, con los mismos datos, y ninguno en inglés lleva tildes, ñ, ¿, ¡ ni «». En el binario no queda ningún texto visible fuera del catálogo. Faltan las capturas de la ventana en inglés | pendiente |
+| NFR-17 | 100 % de los textos propios visibles en español y en inglés (request 0007) | La prueba automática recorre los textos del catálogo (ADR-0004) en los dos idiomas: todos están en los dos, con los mismos datos, y ninguno en inglés lleva tildes, ñ, ¿, ¡ ni «». En el binario no queda ningún texto visible fuera del catálogo. El usuario comprobó a mano la ventana y la bandeja en inglés el 2026-12-24 | pass |
 | NFR-18 | 0 usos de sudo, pkexec o setuid para usarla | 0 en el código (las 2 apariciones de `sudo` son el texto que explica cómo instalar headsetcontrol) y ningún archivo setuid en el `.deb`. Falta usarla como usuario normal en la máquina virtual | pendiente |
 | NFR-19 | 0 conexiones de red | 0 conexiones TCP o UDP de `g522-control` ni de headsetcontrol en 60 muestras de `ss -tunap`, una cada 10 s durante 10 min | pass |
 | NFR-20 | 1 módulo con todas las llamadas, y ≥ 80 % de cobertura | 1 módulo: `engine.rs` es el único que lanza procesos. Cobertura de las líneas de producción (sin los módulos de prueba): headsetcontrol 90,0 %, perfiles 96,0 % y reaplicación 91,0 % (`cargo llvm-cov`) | pass |
@@ -122,6 +122,7 @@ Results only, not the requirements nor the strategy: every row cites by its ID w
 - **Piezas propias:** la biblioteca `g522-core` (coordinador, perfiles y reaplicación) y el binario `g522-control` (ventana, bandeja, avisos y vigilante de suspensión) se probaron juntos con el simulador: aplicar el perfil al arrancar, cambiar de perfil y volver a aplicarlo pulsando la bandeja por D-Bus, y exportar e importar en la ventana por AT-SPI.
 - **headsetcontrol 4.4.0:** 5 de 5 pruebas de contrato contra el simulador del instalado, y 10 min de consultas a los G522 reales sin errores (NFR-06).
 - **Escritorio:** el icono se registra en `xapp-sn-watcher` (NFR-05), y el vigilante de suspensión se conecta a logind sin errores. Falta una suspensión real (US-20) y ver las notificaciones de verdad.
+- **headsetcontrol al arrancar (US-01):** hasta el 2026-12-24 solo lo comprobaba el núcleo (los escenarios pasaban), pero la ventana no enseñaba el aviso ni desactivaba los ajustes. Desde entonces, el coordinador lo comprueba al arrancar y la ventana muestra el aviso, en el idioma elegido, y desactiva los ajustes si headsetcontrol falta o no es compatible.
 - **Integración continua:**
   - `rust` (formato, clippy y pruebas) falló en todos los commits de `construccion/ft-03` porque GitHub no tenía las bibliotecas de GTK 4 y clippy no compilaba `g522-control`. Desde `922f7c7` instala `libgtk-4-dev`, y pasa.
   - `quoralfw check` falla porque GitHub no puede usar la acción `LazaroTupo/ops-marco-lab`. Ese flujo lo escribe `quoralfw install-hooks`; en este equipo, `quoralfw check .` no da errores. El usuario decidió el 2026-12-24 dejarlo así por ahora: se arregla en `ops-marco-lab`.

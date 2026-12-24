@@ -17,6 +17,7 @@ use std::sync::mpsc::{self, Receiver};
 
 use g522_core::ajustes::Ajustes;
 use g522_core::almacen::Almacen;
+use g522_core::compat::Compatibility;
 use g522_core::connection::EstadoDeLosAuriculares;
 use g522_core::engine::{Device, HeadsetControlEngine, ProcessRunner};
 use g522_core::monitor::{Evento, Informe, Monitor, Orden, SystemClock};
@@ -37,6 +38,8 @@ enum ALaVentana {
     Informe(Informe),
     /// El estado de los auriculares, para el subtítulo.
     Estado(EstadoDeLosAuriculares),
+    /// El resultado de comprobar headsetcontrol al arrancar (US-01).
+    Compatibilidad(Compatibility),
 }
 
 /// El coordinador vive en su propio hilo y es el único que llama a headsetcontrol, así que las
@@ -60,6 +63,15 @@ fn arrancar_coordinador(
     let lanzado = std::thread::Builder::new()
         .name("coordinador".into())
         .spawn(move || {
+            // Al arrancar se comprueba que headsetcontrol está y es compatible (US-01), en este
+            // hilo para no hacer esperar a la ventana (NFR-04).
+            let motor =
+                HeadsetControlEngine::new(ProcessRunner::headsetcontrol(), Device::from_env());
+            let compat = Compatibility::check(&motor);
+            if let Some(aviso) = compat.notice(Idioma::Espanol) {
+                eprintln!("{aviso}");
+            }
+            let _ = a_la_ventana.send_blocking(ALaVentana::Compatibilidad(compat));
             // El idioma de los últimos ajustes, para la bandeja y los avisos (FT-07).
             let mut idioma = Idioma::default();
             monitor.run(
@@ -138,6 +150,9 @@ fn main() -> glib::ExitCode {
                         ALaVentana::Ajustes(ajustes) => ventana.recibir(*ajustes),
                         ALaVentana::Informe(informe) => ventana.informar(&informe),
                         ALaVentana::Estado(estado) => ventana.mostrar_estado(estado),
+                        ALaVentana::Compatibilidad(compat) => {
+                            ventana.mostrar_compatibilidad(compat)
+                        }
                     }
                 }
             }
