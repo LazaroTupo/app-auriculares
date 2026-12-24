@@ -72,7 +72,10 @@ pub fn preset_por_nombre(nombre: &str) -> Option<u8> {
 
 /// Cada ajuste de los auriculares. El ecualizador es uno solo, sea un preset o una curva, porque
 /// los auriculares solo tienen un valor activo (RULE-10).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
 pub enum Clave {
     Ecualizador,
     Sidetone,

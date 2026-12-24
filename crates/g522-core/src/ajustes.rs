@@ -8,7 +8,8 @@ use crate::engine::Outcome;
 use crate::settings::{Clave, Setting};
 
 /// Si los auriculares tienen el valor elegido (FR-24).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Estado {
     /// Nunca se aplicó: los auriculares no dejan saber qué tienen (RULE-09).
     #[default]
@@ -81,6 +82,16 @@ impl Ajustes {
 
     pub fn valor(&self, clave: Clave) -> Option<Setting> {
         self.valores.get(&clave).map(|(valor, _)| *valor)
+    }
+
+    /// Pone un valor con su estado, tal como estaba guardado.
+    pub fn poner(&mut self, ajuste: Setting, estado: Estado) {
+        self.valores.insert(ajuste.clave(), (ajuste, estado));
+    }
+
+    /// Cada ajuste con valor, con su estado.
+    pub fn valores(&self) -> impl Iterator<Item = (Setting, Estado)> + '_ {
+        self.valores.values().copied()
     }
 
     pub fn estado(&self, clave: Clave) -> Estado {

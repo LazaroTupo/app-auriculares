@@ -6,6 +6,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
 use crate::ajustes::Ajustes;
+use crate::almacen::Almacen;
 use crate::battery::{Aviso, Avisos, BatteryMonitor, TrayView};
 use crate::connection::{Connection, Lectura};
 use crate::ecualizador::{NombreInvalido, curva_de};
@@ -95,6 +96,8 @@ pub struct Monitor<E> {
     bateria: BatteryMonitor,
     avisos: Avisos,
     ajustes: Ajustes,
+    /// Dónde se guardan los ajustes tras cada cambio (FR-25). Sin almacén no se guarda nada.
+    almacen: Option<Almacen>,
 }
 
 impl<E: Engine> Monitor<E> {
@@ -104,6 +107,7 @@ impl<E: Engine> Monitor<E> {
             bateria: BatteryMonitor::default(),
             avisos: Avisos::default(),
             ajustes: Ajustes::default(),
+            almacen: None,
         }
     }
 
@@ -122,6 +126,9 @@ impl<E: Engine> Monitor<E> {
         let ajustes_cambiados = lectura
             .sidetone
             .is_some_and(|paso| self.ajustes.leido(Setting::Sidetone(paso)));
+        if ajustes_cambiados {
+            self.guardar();
+        }
         Paso {
             vista: self.bateria.update(conexion, ahora),
             aviso: self.avisos.revisar(conexion),
@@ -132,6 +139,24 @@ impl<E: Engine> Monitor<E> {
 
     pub fn view(&self) -> Option<TrayView> {
         self.bateria.view()
+    }
+
+    /// Carga los ajustes guardados en `almacen` y los guarda allí tras cada cambio (FR-25).
+    pub fn con_almacen(self, almacen: Almacen) -> Self {
+        let ajustes = almacen.cargar();
+        Self {
+            ajustes,
+            almacen: Some(almacen),
+            ..self
+        }
+    }
+
+    fn guardar(&self) {
+        if let Some(almacen) = &self.almacen
+            && let Err(e) = almacen.guardar(&self.ajustes)
+        {
+            eprintln!("No se pudieron guardar los ajustes: {e}");
+        }
     }
 
     pub fn ajustes(&self) -> &Ajustes {
@@ -145,6 +170,7 @@ impl<E: Engine> Monitor<E> {
         if let Ok(resultados) = self.engine.apply(&[ajuste]) {
             self.ajustes.registrar(&resultados);
         }
+        self.guardar();
         &self.ajustes
     }
 
@@ -152,15 +178,24 @@ impl<E: Engine> Monitor<E> {
     /// guardan sus ganancias.
     pub fn guardar_curva(&mut self, nombre: &str) -> Result<(), NombreInvalido> {
         let curva = curva_de(self.ajustes.valor(Clave::Ecualizador));
-        self.ajustes.curvas_mut().guardar(nombre, curva)
+        let resultado = self.ajustes.curvas_mut().guardar(nombre, curva);
+        if resultado.is_ok() {
+            self.guardar();
+        }
+        resultado
     }
 
     pub fn renombrar_curva(&mut self, de: &str, a: &str) -> Result<(), NombreInvalido> {
-        self.ajustes.curvas_mut().renombrar(de, a)
+        let resultado = self.ajustes.curvas_mut().renombrar(de, a);
+        if resultado.is_ok() {
+            self.guardar();
+        }
+        resultado
     }
 
     pub fn borrar_curva(&mut self, nombre: &str) {
         self.ajustes.curvas_mut().borrar(nombre);
+        self.guardar();
     }
 
     /// Atiende una orden de la ventana. Los nombres ya llegan comprobados; si entretanto dejaron
@@ -190,6 +225,10 @@ impl<E: Engine> Monitor<E> {
         mut al_suceder: impl FnMut(Evento),
         seguir: impl Fn() -> bool,
     ) {
+        // Con ajustes guardados, la ventana los recibe nada más arrancar.
+        if self.almacen.is_some() {
+            al_suceder(Evento::Ajustes(self.ajustes.clone()));
+        }
         while seguir() {
             let paso = self.step(reloj.now());
             if let Some(vista) = paso.vista {
@@ -216,6 +255,7 @@ mod tests {
 
     use super::*;
     use crate::ajustes::Estado;
+    use crate::almacen::tests::Carpeta;
     use crate::engine::tests::{FakeRunner, muestra};
     use crate::engine::{Device, HeadsetControlEngine, RunError};
     use crate::settings::Clave;
@@ -418,6 +458,56 @@ mod tests {
         assert_eq!(m.ajustes().curvas().nombres(), ["Películas"]);
         m.borrar_curva("Películas");
         assert!(m.ajustes().curvas().nombres().is_empty());
+    }
+
+    #[test]
+    fn con_almacen_arranca_con_lo_guardado() {
+        let carpeta = Carpeta::nueva();
+        let mut guardados = Ajustes::default();
+        guardados.poner(Setting::InactiveTime(30), Estado::Aplicado);
+        carpeta.almacen().guardar(&guardados).unwrap();
+        let m = monitor(FakeRunner::default()).con_almacen(carpeta.almacen());
+        assert_eq!(m.ajustes(), &guardados);
+    }
+
+    #[test]
+    fn cada_cambio_se_guarda_en_el_almacen() {
+        let carpeta = Carpeta::nueva();
+        let mut m = monitor(FakeRunner::json(&muestra("g522-preset-aplicar")))
+            .con_almacen(carpeta.almacen());
+        m.aplicar(Setting::EqualizerPreset(4));
+        m.guardar_curva("Cine").unwrap();
+        let cargados = carpeta.almacen().cargar();
+        assert_eq!(
+            cargados.valor(Clave::Ecualizador),
+            Some(Setting::EqualizerPreset(4))
+        );
+        assert_eq!(cargados.estado(Clave::Ecualizador), Estado::Aplicado);
+        assert_eq!(cargados.curvas().nombres(), ["Cine"]);
+    }
+
+    #[test]
+    fn con_almacen_run_manda_primero_lo_guardado_a_la_ventana() {
+        let carpeta = Carpeta::nueva();
+        let reloj = RelojFalso::con([]);
+        let eventos = RefCell::new(Vec::new());
+        let vueltas = Cell::new(0);
+        monitor(FakeRunner::json(&con_bateria_al(47)))
+            .con_almacen(carpeta.almacen())
+            .run(
+                &reloj,
+                &reloj,
+                |e| eventos.borrow_mut().push(e),
+                || {
+                    vueltas.set(vueltas.get() + 1);
+                    vueltas.get() <= 1
+                },
+            );
+        assert!(
+            matches!(eventos.borrow().first(), Some(Evento::Ajustes(_))),
+            "{:?}",
+            eventos.borrow()
+        );
     }
 
     #[test]

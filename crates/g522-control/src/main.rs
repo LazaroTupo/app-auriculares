@@ -13,6 +13,7 @@ use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver};
 
 use g522_core::ajustes::Ajustes;
+use g522_core::almacen::Almacen;
 use g522_core::engine::{Device, HeadsetControlEngine, ProcessRunner};
 use g522_core::monitor::{Evento, Monitor, Orden, SystemClock};
 use gtk::glib;
@@ -34,10 +35,17 @@ fn arrancar_coordinador(
     a_la_ventana: async_channel::Sender<Ajustes>,
 ) {
     let motor = HeadsetControlEngine::new(ProcessRunner::headsetcontrol(), Device::from_env());
+    // Los ajustes se guardan en las carpetas XDG del usuario (FR-25). Sin carpeta personal, la
+    // aplicación funciona igual, pero no recuerda nada al cerrarla.
+    let mut monitor = Monitor::new(motor);
+    match Almacen::del_usuario() {
+        Some(almacen) => monitor = monitor.con_almacen(almacen),
+        None => eprintln!("No se encuentra la carpeta personal: los ajustes no se guardarán."),
+    }
     let lanzado = std::thread::Builder::new()
         .name("coordinador".into())
         .spawn(move || {
-            Monitor::new(motor).run(
+            monitor.run(
                 &SystemClock,
                 &buzon,
                 |evento| match evento {

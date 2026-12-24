@@ -9,10 +9,12 @@ mod conexion;
 mod extraer;
 mod falso;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use cucumber::World as _;
+use g522_core::almacen::Almacen;
 use g522_core::battery::{Aviso, TrayView};
 use g522_core::compat::Compatibility;
 use g522_core::connection::Connection;
@@ -26,7 +28,35 @@ use falso::FakeRunner;
 /// Historias construidas: sus escenarios tienen que pasar. US-04 se comprueba a mano.
 const CONSTRUIDAS: &[&str] = &[
     "US-01", "US-02", "US-03", "US-05", "US-06", "US-07", "US-08", "US-09", "US-10", "US-11",
+    "US-12",
 ];
+
+/// Una carpeta temporal para lo que guarda un escenario, que se borra al terminar.
+#[derive(Debug)]
+pub struct CarpetaTemporal(PathBuf);
+
+impl CarpetaTemporal {
+    pub fn nueva() -> Self {
+        static CONTADOR: AtomicUsize = AtomicUsize::new(0);
+        let ruta = std::env::temp_dir().join(format!(
+            "g522-escenario-{}-{}",
+            std::process::id(),
+            CONTADOR.fetch_add(1, Ordering::Relaxed)
+        ));
+        std::fs::create_dir_all(&ruta).expect("se puede crear la carpeta temporal");
+        Self(ruta)
+    }
+
+    pub fn almacen(&self) -> Almacen {
+        Almacen::en(self.0.join("config"), self.0.join("estado"))
+    }
+}
+
+impl Drop for CarpetaTemporal {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
 
 #[derive(Debug, Default, cucumber::World)]
 pub struct Mundo {
@@ -47,6 +77,8 @@ pub struct Mundo {
     pub curva_editada: Option<Curva>,
     /// La última curva propia nombrada en un paso.
     pub curva: Option<String>,
+    /// La carpeta donde el coordinador guarda los ajustes; sin ella no guarda nada.
+    pub carpeta: Option<CarpetaTemporal>,
     /// Reloj simulado: un instante de partida y lo que ha avanzado desde entonces.
     inicio: Option<Instant>,
     transcurrido: Duration,
@@ -61,10 +93,21 @@ impl Mundo {
         self.transcurrido += Duration::from_secs(segundos);
     }
 
-    /// El coordinador, creado la primera vez que se usa.
+    /// El coordinador, creado la primera vez que se usa. Si el escenario tiene carpeta, arranca
+    /// con lo guardado en ella y guarda allí cada cambio.
     pub fn coordinador(&mut self) -> &mut Monitor<HeadsetControlEngine<FakeRunner>> {
         let motor = self.motor();
-        self.monitor.get_or_insert_with(|| Monitor::new(motor))
+        let almacen = self.carpeta.as_ref().map(CarpetaTemporal::almacen);
+        self.monitor.get_or_insert_with(|| match almacen {
+            Some(almacen) => Monitor::new(motor).con_almacen(almacen),
+            None => Monitor::new(motor),
+        })
+    }
+
+    /// Cerrar la aplicación y volver a abrirla: un coordinador nuevo con lo guardado.
+    pub fn reabrir(&mut self) {
+        self.monitor = None;
+        self.coordinador();
     }
 
     /// Elegir un ajuste en la ventana: el coordinador lo envía a headsetcontrol.

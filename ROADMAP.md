@@ -195,10 +195,16 @@ You or the AI write this at the end of every session. The part above is generate
   - US-08 comprobada a mano con los G522: el ecualizador se aplica y se oye (con curvas extremas; Gaming - FPS es un cambio sutil). Los auriculares no emiten ningún tono al cambiarlo.
   - Textos de la interfaz sin emojis, por decisión del usuario (`776951f`). La guía de estilo está pendiente de aprobar de nuevo.
   - **US-09 construida** (`3863cd0`): las 10 bandas (se envían al soltar, RULE-06) y las curvas propias (guardar, renombrar y borrar). Las curvas viven en memoria hasta US-12, que guarda los valores entre sesiones. Pendiente: la comprobación a mano.
-  - 25 pruebas del binario, 85 de la biblioteca, 25 escenarios (83 pasos) y 4 de contrato.
+  - US-09 comprobada a mano por el usuario.
+  - **US-10 construida** (`3d9baa7`): el sidetone en 10 niveles, y el nivel leído de los auriculares en cada consulta (FR-19), sin pisar un cambio pendiente.
+  - **US-11 construida** (`03874d9`): LED del micrófono, apagado automático, luces (con el aviso de RULE-07) y avisos de voz.
+  - **US-12 construida**: los ajustes y las curvas propias se guardan en `~/.config/g522-control/perfiles.json` (perfil "Predeterminado") y su estado en `~/.local/state/g522-control/estado.json`, con escritura atómica (NFR-10). Un archivo dañado se aparta como `.dañado`.
+  - **FT-03 construida.** Pendiente: la comprobación a mano de US-10 a US-12, y la prueba de NFR-10 con `SIGKILL` durante el guardado.
+  - La guía de estilo está pendiente de aprobar otra vez (número del nivel junto a las escalas).
+  - 25 pruebas del binario, 106 de la biblioteca, 33 escenarios (111 pasos) y 4 de contrato. Cada escenario escrito después de su lógica se comprobó con una mutación.
 
 ### Next
-- Fase 4 · Construcción, siguiente: US-10 a US-12 de FT-03, y después FT-06 (US-21 y US-22), siguiendo `docs/ui/style-guide.md` y los mockups.
+- Fase 4 · Construcción, siguiente: FT-06 (US-21 y US-22), siguiendo `docs/ui/style-guide.md` y los mockups.
 - El subtítulo de la ventana ("Conectados · 47 %", "Apagados" o "Sin receptor") necesita que el coordinador distinga apagados de sin receptor; hoy la vista del icono no lo hace.
 - Después: FT-04 y FT-05. Cada historia se cierra con `Closes: US-NN` en su commit.
 - Preguntas abiertas de la arquitectura: el coste de consultar cada 1,5 s (o el modo `-f`; NFR-06), y avisar al proyecto de headsetcontrol de que traduce el estado 4 como "sin cargar". Ya resueltas: el dibujo del porcentaje (ADR-0003) y el menú de ksni en Cinnamon (comprobado).

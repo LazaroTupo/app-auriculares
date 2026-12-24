@@ -5,8 +5,8 @@ use g522_core::ajustes::Estado;
 use g522_core::ecualizador::{con_banda, curva_de};
 use g522_core::settings::{Clave, Setting, preset_por_nombre};
 
-use crate::Mundo;
 use crate::falso::muestra;
+use crate::{CarpetaTemporal, Mundo};
 
 // US-08 · Elegir un preset del ecualizador
 
@@ -326,4 +326,71 @@ fn los_dos_aplicados(m: &mut Mundo) {
         assert_eq!(ajustes.valor(ajuste.clave()), Some(ajuste));
         assert_eq!(ajustes.estado(ajuste.clave()), Estado::Aplicado);
     }
+}
+
+// US-12 · Ver qué está aplicado
+
+#[given("los G522 están apagados")]
+fn apagados(m: &mut Mundo) {
+    // Lo que responde headsetcontrol con los G522 apagados: ninguna confirmación en `actions`.
+    m.falso
+        .responder_json(&muestra("g522-partial-battery_unavailable"), true);
+}
+
+#[then("el ajuste de luces se muestra pendiente")]
+fn luces_pendientes(m: &mut Mundo) {
+    let ajustes = m.coordinador().ajustes();
+    assert_eq!(ajustes.valor(Clave::Luces), Some(Setting::Lights(false)));
+    assert_eq!(ajustes.estado(Clave::Luces), Estado::Pendiente);
+}
+
+#[given("es la primera vez que se abre la aplicación")]
+fn primera_vez(m: &mut Mundo) {
+    m.carpeta = Some(CarpetaTemporal::nueva());
+}
+
+#[when("abro la ventana de ajustes")]
+fn abro_la_ventana_de_ajustes(m: &mut Mundo) {
+    m.coordinador();
+}
+
+#[then("todos los ajustes salvo el sidetone se muestran sin aplicar")]
+fn todo_sin_aplicar(m: &mut Mundo) {
+    let ajustes = m.coordinador().ajustes();
+    for clave in [
+        Clave::Ecualizador,
+        Clave::ApagadoAutomatico,
+        Clave::Luces,
+        Clave::AvisosDeVoz,
+        Clave::LedMicrofono,
+    ] {
+        assert_eq!(ajustes.estado(clave), Estado::SinAplicar, "{clave:?}");
+    }
+}
+
+#[given("apliqué el preset Media y el apagado automático en 30 minutos")]
+fn aplique_media_y_30(m: &mut Mundo) {
+    m.carpeta = Some(CarpetaTemporal::nueva());
+    let media = preset_por_nombre("Media").expect("el preset existe en los G522");
+    elegir(m, Setting::EqualizerPreset(media));
+    elegir(m, Setting::InactiveTime(30));
+}
+
+#[when("cierro la aplicación y la vuelvo a abrir")]
+fn cierro_y_vuelvo_a_abrir(m: &mut Mundo) {
+    m.reabrir();
+}
+
+#[then("la ventana muestra el preset Media y el apagado automático en 30 minutos")]
+fn muestra_media_y_30(m: &mut Mundo) {
+    let media = preset_por_nombre("Media").expect("el preset existe en los G522");
+    let ajustes = m.coordinador().ajustes();
+    assert_eq!(
+        ajustes.valor(Clave::Ecualizador),
+        Some(Setting::EqualizerPreset(media))
+    );
+    assert_eq!(
+        ajustes.valor(Clave::ApagadoAutomatico),
+        Some(Setting::InactiveTime(30))
+    );
 }
