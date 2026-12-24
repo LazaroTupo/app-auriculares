@@ -1,4 +1,4 @@
-<!-- status: approved 2026-12-23 · seal fd1066ac86e0 -->
+<!-- status: approved 2026-12-24 · seal e9af04077b01 -->
 # Architecture · app-auriculares
 
 The validator requires three Mermaid diagrams in this document: a C4 context diagram (`C4Context`), a C4 container diagram (`C4Container`) and at least one sequence diagram (`sequenceDiagram`).

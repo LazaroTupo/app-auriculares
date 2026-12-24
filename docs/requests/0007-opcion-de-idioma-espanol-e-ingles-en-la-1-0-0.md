@@ -1,4 +1,4 @@
-<!-- status: draft -->
+<!-- status: approved 2026-12-24 · seal 277a86fca0f5 -->
 # Request 0007 · Opción de idioma: español e inglés en la 1.0.0
 
 An intake request records something that comes into the project: what was asked and what was decided. The analysis goes to the BRD and the features. Once decided, it is final: if later something has to be removed or changed, that is a new request.

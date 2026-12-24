@@ -1,4 +1,4 @@
-<!-- status: approved 2026-12-22 · seal 02ab6279b982 -->
+<!-- status: approved 2026-12-24 · seal bcf4c56fcf32 -->
 # Test strategy · app-auriculares
 
 How it will be tested, decided before building. The test cases do not go here: they are the user story scenarios, the "How it is measured" column of the NFRs and the success criteria of the BRD. The results go to `docs/test-results.md`.

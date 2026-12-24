@@ -1,4 +1,4 @@
-<!-- status: draft -->
+<!-- status: approved 2026-12-24 · seal d487965eaccb -->
 # FT-07 · Idioma de la interfaz
 
 Epic: — · Serves: BR-08 · Priority: Must · Version: 1.0.0

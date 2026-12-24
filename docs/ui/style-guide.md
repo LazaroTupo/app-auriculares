@@ -1,4 +1,4 @@
-<!-- status: approved 2026-12-24 · seal f3125ce09537 -->
+<!-- status: approved 2026-12-24 · seal 88b934d1e322 -->
 # Style guide · app-auriculares
 
 The look every screen follows: the palette, the type, the shapes and the spacing. It changes rarely, so it is approved on its own and changing a screen does not reopen it. With a client, the client approves it with `quoralfw approve docs/ui/style-guide.md --by "<name>"`. When a design skill (Hallmark, Taste) proposes a direction and you confirm it, its values come here and its mockups go to `mockups/`; the skill's own folder stays out of git.

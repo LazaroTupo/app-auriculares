@@ -1,4 +1,4 @@
-<!-- status: draft -->
+<!-- status: approved 2026-12-24 · seal 583c8808c698 -->
 # ADR-0004 · Textos de la interfaz en un catálogo propio en español e inglés
 
 - Date: 2026-12-24

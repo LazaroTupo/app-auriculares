@@ -1,4 +1,4 @@
-<!-- status: approved 2026-12-23 · seal 7417aac71400 -->
+<!-- status: approved 2026-12-24 · seal 0eb161c968b8 -->
 # BRD · app-auriculares
 
 What the business needs and why. With a client, the client approves it too (`quoralfw approve docs/brd.md --by "<name>"`). It is a living document: when a request that changes it is approved, it is updated here and the request remains as the record of the change.
