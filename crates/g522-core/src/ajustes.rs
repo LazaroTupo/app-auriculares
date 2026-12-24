@@ -322,6 +322,22 @@ impl Ajustes {
         self.valores.insert(ajuste.clave(), (ajuste, estado));
     }
 
+    /// Prepara la reaplicación del perfil activo (FR-35, FR-37): deja todos sus ajustes
+    /// pendientes y los devuelve para enviarlos, incluidos los que ya lo estaban. Sin perfil no
+    /// hay nada que aplicar (RULE-16).
+    pub fn para_reaplicar(&mut self) -> Vec<Setting> {
+        if self.activo.is_none() {
+            return Vec::new();
+        }
+        self.valores
+            .values_mut()
+            .map(|(valor, estado)| {
+                *estado = Estado::Pendiente;
+                *valor
+            })
+            .collect()
+    }
+
     /// Cada ajuste con valor, con su estado.
     pub fn valores(&self) -> impl Iterator<Item = (Setting, Estado)> + '_ {
         self.valores.values().copied()
@@ -613,6 +629,36 @@ mod tests {
             ErrorDePerfil::EsElActivo.to_string(),
             "Es el perfil activo: antes de borrarlo, activa otro."
         );
+    }
+
+    #[test]
+    fn reaplicar_devuelve_todos_los_ajustes_del_perfil_y_los_deja_pendientes() {
+        let mut ajustes = Ajustes::default();
+        ajustes.elegir(Setting::EqualizerPreset(3));
+        ajustes.elegir(Setting::Lights(false));
+        ajustes.registrar(&[Outcome {
+            setting: Setting::EqualizerPreset(3),
+            applied: true,
+            error: None,
+        }]);
+        assert_eq!(ajustes.estado(Clave::Ecualizador), Estado::Aplicado);
+        let enviar = ajustes.para_reaplicar();
+        assert_eq!(
+            enviar,
+            [Setting::EqualizerPreset(3), Setting::Lights(false)]
+        );
+        assert_eq!(ajustes.estado(Clave::Ecualizador), Estado::Pendiente);
+        assert_eq!(ajustes.estado(Clave::Luces), Estado::Pendiente);
+    }
+
+    #[test]
+    fn sin_perfil_no_hay_nada_que_reaplicar() {
+        let mut ajustes = Ajustes::default();
+        // El sidetone leído de los auriculares no crea ningún perfil.
+        ajustes.leido(Setting::Sidetone(4));
+        assert_eq!(ajustes.perfil_activo(), None);
+        assert!(ajustes.para_reaplicar().is_empty());
+        assert_eq!(ajustes.estado(Clave::Sidetone), Estado::Aplicado);
     }
 
     #[test]

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=G522 Control
+Comment=Batería de los G522 en la bandeja y perfil activo al reconectar
+Exec=g522-control --bandeja
+Icon=audio-headset
+Terminal=false
+X-GNOME-Autostart-enabled=true

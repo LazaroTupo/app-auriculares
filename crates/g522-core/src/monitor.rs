@@ -123,6 +123,8 @@ pub struct Monitor<E> {
     ajustes: Ajustes,
     /// Dónde se guardan los ajustes tras cada cambio (FR-25). Sin almacén no se guarda nada.
     almacen: Option<Almacen>,
+    /// Si los auriculares estaban conectados en la consulta anterior; `None` antes de la primera.
+    conectados: Option<bool>,
 }
 
 impl<E: Engine> Monitor<E> {
@@ -133,6 +135,7 @@ impl<E: Engine> Monitor<E> {
             avisos: Avisos::default(),
             ajustes: Ajustes::default(),
             almacen: None,
+            conectados: None,
         }
     }
 
@@ -144,22 +147,47 @@ impl<E: Engine> Monitor<E> {
             sidetone: None,
         });
         let conexion = lectura.conexion;
-        let espera = match conexion {
-            Connection::Connected(_) => ESPERA_CONECTADOS,
-            Connection::Off | Connection::NoReceiver => ESPERA_DESCONECTADOS,
+        let conectados = matches!(conexion, Connection::Connected(_));
+        let espera = if conectados {
+            ESPERA_CONECTADOS
+        } else {
+            ESPERA_DESCONECTADOS
         };
-        let ajustes_cambiados = lectura
-            .sidetone
-            .is_some_and(|paso| self.ajustes.leido(Setting::Sidetone(paso)));
-        if ajustes_cambiados {
-            self.guardar();
-        }
+        // Al arrancar con los auriculares conectados se aplica el perfil activo (FR-35). Lo leído
+        // en esta consulta es de antes de aplicarlo, así que no se apunta (RULE-15).
+        let recien_conectados = conectados && self.conectados.is_none();
+        self.conectados = Some(conectados);
+        let ajustes_cambiados = if recien_conectados && self.ajustes.perfil_activo().is_some() {
+            self.reaplicar()
+        } else {
+            let leido = lectura
+                .sidetone
+                .is_some_and(|paso| self.ajustes.leido(Setting::Sidetone(paso)));
+            if leido {
+                self.guardar();
+            }
+            leido
+        };
         Paso {
             vista: self.bateria.update(conexion, ahora),
             aviso: self.avisos.revisar(conexion),
             espera,
             ajustes_cambiados,
         }
+    }
+
+    /// Vuelve a aplicar todos los ajustes del perfil activo, incluidos los pendientes, en una
+    /// sola llamada (FR-35, FR-37). Sin perfil no envía nada (RULE-16). Devuelve si envió algo.
+    pub fn reaplicar(&mut self) -> bool {
+        let enviar = self.ajustes.para_reaplicar();
+        if enviar.is_empty() {
+            return false;
+        }
+        if let Ok(resultados) = self.engine.apply(&enviar) {
+            self.ajustes.registrar(&resultados);
+        }
+        self.guardar();
+        true
     }
 
     pub fn view(&self) -> Option<TrayView> {
@@ -549,6 +577,85 @@ mod tests {
             panic!("faltan los ajustes: {eventos:?}");
         };
         assert_eq!(ajustes.estado(Clave::Ecualizador), Estado::Aplicado);
+    }
+
+    /// La respuesta de los G522 a una llamada que aplica estas capacidades, con el resultado de
+    /// cada una: la respuesta real a un preset, con sus `actions` cambiadas.
+    fn respuesta_de_aplicar(resultados: &[(&str, bool)]) -> String {
+        let mut json: serde_json::Value =
+            serde_json::from_str(&muestra("g522-preset-aplicar")).unwrap();
+        json["actions"] = resultados
+            .iter()
+            .map(|(capacidad, aplicada)| {
+                serde_json::json!({
+                    "capability": capacidad,
+                    "device": "Logitech G522 LIGHTSPEED",
+                    "status": if *aplicada { "success" } else { "failure" },
+                })
+            })
+            .collect();
+        json.to_string()
+    }
+
+    /// Deja guardado el perfil Juegos, activo, con el preset 3 y el sidetone en 3.
+    fn guardado_con_juegos(carpeta: &Carpeta) {
+        let mut ajustes = Ajustes::default();
+        ajustes.elegir(Setting::EqualizerPreset(3));
+        ajustes.elegir(Setting::Sidetone(3));
+        ajustes.crear_perfil("Juegos").unwrap();
+        carpeta.almacen().guardar(&ajustes).unwrap();
+    }
+
+    const JUEGOS_APLICADO: [(&str, bool); 2] =
+        [("CAP_EQUALIZER_PRESET", true), ("CAP_SIDETONE", true)];
+
+    #[test]
+    fn al_arrancar_con_los_g522_conectados_aplica_el_perfil_activo() {
+        let carpeta = Carpeta::nueva();
+        guardado_con_juegos(&carpeta);
+        let falso =
+            FakeRunner::json(&con_bateria_al(47)).y_luego(&respuesta_de_aplicar(&JUEGOS_APLICADO));
+        let mut m = monitor(falso).con_almacen(carpeta.almacen());
+        assert!(m.step(Instant::now()).ajustes_cambiados);
+        let llamadas = m.engine.runner().llamadas.borrow().clone();
+        assert_eq!(
+            llamadas.len(),
+            2,
+            "una consulta y una sola llamada para aplicar"
+        );
+        assert!(
+            llamadas[1].windows(2).any(|w| w == ["-p", "3"]),
+            "{llamadas:?}"
+        );
+        assert!(llamadas[1].iter().any(|a| a == "-s"), "{llamadas:?}");
+        assert_eq!(m.ajustes().estado(Clave::Ecualizador), Estado::Aplicado);
+        assert_eq!(m.ajustes().estado(Clave::Sidetone), Estado::Aplicado);
+        let guardado = carpeta.almacen().cargar();
+        assert_eq!(guardado.estado(Clave::Sidetone), Estado::Aplicado);
+    }
+
+    #[test]
+    fn solo_la_primera_consulta_conectada_aplica_el_perfil() {
+        let carpeta = Carpeta::nueva();
+        guardado_con_juegos(&carpeta);
+        let falso = FakeRunner::json(&con_bateria_al(47))
+            .y_luego(&respuesta_de_aplicar(&JUEGOS_APLICADO))
+            .y_luego(&con_bateria_al(47));
+        let mut m = monitor(falso).con_almacen(carpeta.almacen());
+        m.step(Instant::now());
+        assert!(!m.step(Instant::now()).ajustes_cambiados);
+        assert_eq!(m.engine.runner().llamadas.borrow().len(), 3);
+    }
+
+    #[test]
+    fn al_arrancar_con_los_g522_apagados_no_se_envia_nada() {
+        let carpeta = Carpeta::nueva();
+        guardado_con_juegos(&carpeta);
+        let falso = FakeRunner::json(&muestra("g522-partial-battery_unavailable"));
+        let mut m = monitor(falso).con_almacen(carpeta.almacen());
+        m.step(Instant::now());
+        assert_eq!(m.engine.runner().llamadas.borrow().len(), 1);
+        assert_eq!(m.ajustes().estado(Clave::Ecualizador), Estado::Pendiente);
     }
 
     #[test]

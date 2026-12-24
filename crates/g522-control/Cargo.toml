@@ -13,3 +13,23 @@ g522-core = { path = "../g522-core" }
 gtk = { version = "0.10.3", package = "gtk4", features = ["v4_14"] }
 ksni = { version = "0.3.9", features = ["blocking"] }
 notify-rust = "4.17.0"
+
+# Paquete .deb (`cargo deb -p g522-control`, `docs/architecture.md`): el binario, la entrada del
+# menú y la de arranque con la sesión (FR-34). headsetcontrol viene del PPA ppa:sapd/headsetcontrol.
+[package.metadata.deb]
+maintainer = "Lazaro"
+copyright = "2026, Lazaro"
+section = "utils"
+priority = "optional"
+depends = "$auto, headsetcontrol"
+extended-description = """\
+Batería en la bandeja, ecualizador de 10 bandas y paramétrico, sidetone, luces, \
+apagado automático, avisos de voz y LED de silencio de los auriculares Logitech G522 \
+LIGHTSPEED, con perfiles que se vuelven a aplicar al reconectar. Usa headsetcontrol \
+como programa aparte."""
+assets = [
+    ["target/release/g522-control", "usr/bin/", "755"],
+    ["../../packaging/g522-control.desktop", "usr/share/applications/io.github.LazaroTupo.G522Control.desktop", "644"],
+    ["../../packaging/g522-control-autostart.desktop", "etc/xdg/autostart/io.github.LazaroTupo.G522Control.desktop", "644"],
+    ["../../README.md", "usr/share/doc/g522-control/README.md", "644"],
+]

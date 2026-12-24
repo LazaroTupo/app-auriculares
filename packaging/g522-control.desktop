@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=G522 Control
+GenericName=Ajustes de los auriculares
+Comment=Batería, ecualizador, ajustes y perfiles de los Logitech G522 LIGHTSPEED
+Exec=g522-control
+Icon=audio-headset
+Terminal=false
+Categories=Settings;HardwareSettings;
+Keywords=auriculares;headset;G522;Logitech;ecualizador;sidetone;batería;
+StartupNotify=true

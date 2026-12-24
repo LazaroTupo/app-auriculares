@@ -10,6 +10,7 @@ mod extraer;
 mod falso;
 mod parametrico;
 mod perfiles;
+mod reaplicacion;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -32,7 +33,7 @@ use falso::FakeRunner;
 /// Historias construidas: sus escenarios tienen que pasar. US-04 se comprueba a mano.
 const CONSTRUIDAS: &[&str] = &[
     "US-01", "US-02", "US-03", "US-05", "US-06", "US-07", "US-08", "US-09", "US-10", "US-11",
-    "US-12", "US-13", "US-14", "US-15", "US-16", "US-21", "US-22",
+    "US-12", "US-13", "US-14", "US-15", "US-16", "US-17", "US-21", "US-22",
 ];
 
 /// Una carpeta temporal para lo que guarda un escenario, que se borra al terminar.
@@ -114,6 +115,10 @@ pub struct Mundo {
     pub resultado_importacion: Option<Result<Vec<String>, ErrorDeImportacion>>,
     /// Todos los ajustes justo antes de importar.
     pub ajustes_previos: Option<Ajustes>,
+    /// Lo que el paquete instala para arrancar con la sesión.
+    pub arranque: Option<reaplicacion::Arranque>,
+    /// Si los G522 están encendidos y al alcance del receptor.
+    pub encendidos: bool,
     /// Reloj simulado: un instante de partida y lo que ha avanzado desde entonces.
     inicio: Option<Instant>,
     transcurrido: Duration,

@@ -107,15 +107,21 @@ fn se_me_pide_otro_nombre(m: &mut Mundo) {
 
 // US-14 · Cambiar de perfil
 
-/// Los ajustes del perfil Películas guardado de antes.
-const AJUSTES_DE_PELICULAS: [Setting; 3] = [
-    Setting::EqualizerPreset(4),
-    Setting::Sidetone(1),
-    Setting::Lights(true),
-];
+/// Los ajustes de los perfiles guardados de antes por [`con_juegos_y_peliculas`].
+fn ajustes_guardados_de(perfil: &str) -> &'static [Setting] {
+    match perfil {
+        "Juegos" => &[Setting::EqualizerPreset(3), Setting::Sidetone(3)],
+        "Películas" => &[
+            Setting::EqualizerPreset(4),
+            Setting::Sidetone(1),
+            Setting::Lights(true),
+        ],
+        otro => panic!("no hay ajustes guardados para el perfil {otro}"),
+    }
+}
 
 /// Dos perfiles guardados de antes, Juegos (el activo) y Películas, que el coordinador carga.
-fn con_juegos_y_peliculas(m: &mut Mundo) {
+pub(crate) fn con_juegos_y_peliculas(m: &mut Mundo) {
     let carpeta = CarpetaTemporal::nueva();
     carpeta.escribir_perfiles(&serde_json::json!({
         "version": 1,
@@ -133,22 +139,24 @@ fn con_juegos_y_peliculas(m: &mut Mundo) {
     m.monitor = None;
 }
 
+/// La respuesta de los G522 cuando aceptan todos los ajustes.
+pub(crate) fn todo_con_exito() -> String {
+    respuesta_con_exito(&[
+        "CAP_EQUALIZER_PRESET",
+        "CAP_EQUALIZER",
+        "CAP_PARAMETRIC_EQUALIZER",
+        "CAP_SIDETONE",
+        "CAP_LIGHTS",
+        "CAP_INACTIVE_TIME",
+        "CAP_VOICE_PROMPTS",
+        "CAP_MICROPHONE_MUTE_LED_BRIGHTNESS",
+    ])
+}
+
 /// Activa un perfil. Si ningún paso preparó otra respuesta, los G522 conectados lo aceptan todo.
 fn activar(m: &mut Mundo, nombre: &str) {
     if m.falso.sin_respuestas() {
-        m.falso.responder_json(
-            &respuesta_con_exito(&[
-                "CAP_EQUALIZER_PRESET",
-                "CAP_EQUALIZER",
-                "CAP_PARAMETRIC_EQUALIZER",
-                "CAP_SIDETONE",
-                "CAP_LIGHTS",
-                "CAP_INACTIVE_TIME",
-                "CAP_VOICE_PROMPTS",
-                "CAP_MICROPHONE_MUTE_LED_BRIGHTNESS",
-            ]),
-            true,
-        );
+        m.falso.responder_json(&todo_con_exito(), true);
     }
     m.llamadas_antes = m.falso.llamadas().len();
     m.coordinador()
@@ -167,18 +175,32 @@ fn elijo_en_la_bandeja(m: &mut Mundo, nombre: String) {
     activar(m, &nombre);
 }
 
-#[then("headsetcontrol recibe todos los ajustes de Películas")]
-fn recibe_los_ajustes_de_peliculas(m: &mut Mundo) {
+/// Comprueba que, desde `llamadas_antes`, headsetcontrol recibió estos ajustes en una sola
+/// llamada para aplicar (las consultas de la batería, con `-b`, no cuentan).
+pub(crate) fn recibio_en_una_llamada(m: &Mundo, ajustes: &[Setting]) {
     let llamadas = m.falso.llamadas();
-    assert_eq!(llamadas.len(), m.llamadas_antes + 1, "una sola llamada");
-    let ultima = llamadas.last().expect("headsetcontrol recibió la llamada");
-    for ajuste in AJUSTES_DE_PELICULAS {
-        let esperadas = opciones_esperadas(ajuste);
+    let aplicar: Vec<_> = llamadas[m.llamadas_antes..]
+        .iter()
+        .filter(|l| !l.iter().any(|a| a == "-b"))
+        .collect();
+    assert_eq!(
+        aplicar.len(),
+        1,
+        "una sola llamada para aplicar: {llamadas:?}"
+    );
+    for ajuste in ajustes {
+        let esperadas = opciones_esperadas(*ajuste);
         assert!(
-            ultima.windows(2).any(|w| w == esperadas),
-            "esperaba {esperadas:?} en {ultima:?}"
+            aplicar[0].windows(2).any(|w| w == esperadas),
+            "esperaba {esperadas:?} en {:?}",
+            aplicar[0]
         );
     }
+}
+
+#[then(regex = r"^headsetcontrol recibe todos los ajustes de (\S+)$")]
+fn recibe_los_ajustes_de(m: &mut Mundo, perfil: String) {
+    recibio_en_una_llamada(m, ajustes_guardados_de(&perfil));
 }
 
 #[then(regex = r"^(\S+) queda marcado como perfil activo en el menú y en la ventana$")]
