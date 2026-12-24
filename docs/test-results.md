@@ -7,7 +7,7 @@ Results only, not the requirements nor the strategy: every row cites by its ID w
 - **Fecha:** 2026-12-24, en el equipo de desarrollo (Linux Mint 22.3, Cinnamon sobre X11, GTK 4.14, headsetcontrol 4.4.0), en la rama `construccion/ft-03`.
 - **Escenarios:** `G522_RESULTADOS=<archivo> cargo test -p g522-core --test escenarios` ejecuta los bloques `gherkin` de `docs/requirements/features/` con el motor falso y el reloj simulado, y escribe el resultado de cada escenario. Los resultados a mano vienen de las pasadas del usuario con los G522 que recoge el ROADMAP.
 - **Resto:** `cargo test` (37 pruebas del binario, 176 de la biblioteca, 62 escenarios, NFR-10 y NFR-11), `cargo test -- --ignored contrato` (5 de 5 contra el simulador del headsetcontrol instalado), `cargo llvm-cov -p g522-core`, `cargo deb -p g522-control`, `quoralfw audit .` y mediciones con la aplicación en marcha (AT-SPI, D-Bus, `/proc` y `ss`). Los scripts de medición se describen en cada fila.
-- **Resultado:** de 64 escenarios, 61 pass, 0 fail y 3 pendientes de su comprobación a mano. De 21 NFR, 8 pass, 1 fail (NFR-17) y 12 pendientes de medir a mano con los G522, en la máquina virtual limpia o con días de uso. FT-01, FT-02, FT-03 y FT-06 quedan probadas; a FT-04 y FT-05 les falta la comprobación a mano.
+- **Resultado:** de 64 escenarios, 61 pass, 0 fail y 3 pendientes de su comprobación a mano. De 21 NFR, 9 pass, 0 fail y 12 pendientes de medir a mano con los G522, en la máquina virtual limpia o con días de uso. FT-01, FT-02, FT-03 y FT-06 quedan probadas; a FT-04 y FT-05 les falta la comprobación a mano.
 
 ## Success criteria of the BRD
 
@@ -77,7 +77,7 @@ Results only, not the requirements nor the strategy: every row cites by its ID w
 | US-19 | falla una vez y el reintento funciona | pass | Automático (cucumber, 2026-12-24) |
 | US-19 | sigue fallando tras el reintento | pass | Automático (cucumber, 2026-12-24) |
 | US-20 | salir de suspensión | pendiente | Automático (cucumber, 2026-12-24): pass, con la señal de logind simulada. Falta a mano: una suspensión real |
-| US-20 | volver a aplicar a mano | pass | Automático (cucumber, 2026-12-24); la opción de la bandeja se pulsó por D-Bus con el simulador. El sidetone cambiado fuera se adopta como valor del perfil (FR-19): decisión pendiente |
+| US-20 | volver a aplicar a mano | pass | Automático (cucumber, 2026-12-24); la opción de la bandeja se pulsó por D-Bus con el simulador. El sidetone cambiado fuera se adopta como valor del perfil (FR-19), como decidió el usuario el 2026-12-24 |
 | US-21 | ajustar un filtro del paramétrico | pass | Automático (cucumber, 2026-12-24) y a mano por el usuario con los G522 (FT-06 y request 0006) |
 | US-21 | pasar a paramétrico sin cambiar el sonido | pass | Automático (cucumber, 2026-12-24) y a mano por el usuario con los G522 (FT-06 y request 0006) |
 | US-21 | elegir un preset en la vista paramétrica | pass | Automático (cucumber, 2026-12-24) y a mano por el usuario con los G522 (FT-06 y request 0006) |
@@ -96,7 +96,7 @@ Results only, not the requirements nor the strategy: every row cites by its ID w
 | NFR-03 | ≤ 3 s para notar el apagado o la vuelta | Sin medir con la 1.0 (los mismos 10 ciclos). El spike del 2026-12-23 midió 1,3 s al apagarlos, con la misma consulta (`--timeout 500`) | pendiente |
 | NFR-04 | 0 bloqueos del bucle de GTK de más de 100 ms | 0 bloqueos. Con un headsetcontrol falso que tarda 4,5 s y el interruptor de las luces pulsado, el hilo de GTK respondió por AT-SPI en 1,7 ms como máximo (mediana 0,8 ms) en 960 medidas durante 20 s | pass |
 | NFR-05 | ≤ 2 s desde el arranque hasta el icono | 0,135 s como máximo en 5 arranques: tiempo hasta que el icono queda registrado en el vigilante de la bandeja (binario de release, simulador) | pass |
-| NFR-06 | ≤ 1 % de un núcleo en reposo durante 10 min | 0,12 % de `g522-control` de media en 10 min con los G522 conectados y solo la bandeja (lo que mide `pidstat -p`, leído de `/proc`). Los headsetcontrol que lanza cada 1,5 s suman otro 1,00 %: con ellos, 1,12 %, por encima del umbral. Es la pregunta abierta de la arquitectura sobre el coste de consultar cada 1,5 s | pass (solo el proceso, como mide `pidstat -p`) |
+| NFR-06 | ≤ 1 % de un núcleo en reposo durante 10 min | 0,12 % de `g522-control` de media en 10 min con los G522 conectados y solo la bandeja (lo que mide `pidstat -p`, leído de `/proc`). Los headsetcontrol que lanza cada 1,5 s suman otro 1,00 %: con ellos, 1,12 %, por encima del umbral. El usuario decidió el 2026-12-24 darlo por bueno contando solo el proceso, como mide el método acordado | pass |
 | NFR-07 | ≤ 150 MB de RSS, y crecimiento ≤ 10 % en 7 días | 114,0 MB al arrancar y 116,5 MB como máximo en 10 min (VmRSS). Falta la medida tras 7 días de uso | pendiente |
 | NFR-08 | 0 cortes audibles en 30 min | Sin medir: 30 min de música con los G522 y escucha a mano | pendiente |
 | NFR-09 | ≥ 19 de 20 ciclos con todos los ajustes confirmados | Sin medir: 20 ciclos de apagado y encendido con los G522. En automático pasan los escenarios de US-18 y US-19 | pendiente |
@@ -107,7 +107,7 @@ Results only, not the requirements nor the strategy: every row cites by its ID w
 | NFR-14 | 10 de 10 valores legibles a 22 y 32 px en dos temas | Sin medir: capturas del panel con Mint-Y claro y Mint-Y-Dark. El icono se revisó a mano en el panel oscuro (US-05, 2026-12-23) | pendiente |
 | NFR-15 | 0 colores o CSS propios fuera del icono, y 0 textos ilegibles en 2 temas | 0: la ventana solo usa clases del tema (`dim-label`, `error`, `flat`, `linked`, `suggested-action`) y la gráfica pinta con los colores del tema. Capturas de las dos vistas con Mint-Y-Aqua y Mint-Y-Dark-Aqua, todo legible | pass |
 | NFR-16 | 100 % de los controles con teclado y nombre accesible | 39 de 39 controles con nombre accesible y alcanzables con el foco (recorrido por AT-SPI de la ventana, las dos vistas y el menú de perfiles). Falta la pasada a mano con Tab y Orca | pendiente |
-| NFR-17 | 100 % de los textos visibles por gettext | 0 %: los textos (unas 169 cadenas) están escritos en español en el código, sin gettext | fail |
+| NFR-17 | 100 % de los textos propios visibles en español (request 0007) | 100 %: las unas 169 cadenas propias de la ventana, la bandeja y los avisos están en español; las palabras en inglés del código son claves del JSON de headsetcontrol y nombres de iconos. Los textos de GTK (diálogo de archivos, botones de la barra de título) siguen el idioma del sistema. Con el umbral anterior (gettext) fallaba: 0 % | pass |
 | NFR-18 | 0 usos de sudo, pkexec o setuid para usarla | 0 en el código (las 2 apariciones de `sudo` son el texto que explica cómo instalar headsetcontrol) y ningún archivo setuid en el `.deb`. Falta usarla como usuario normal en la máquina virtual | pendiente |
 | NFR-19 | 0 conexiones de red | 0 conexiones TCP o UDP de `g522-control` ni de headsetcontrol en 60 muestras de `ss -tunap`, una cada 10 s durante 10 min | pass |
 | NFR-20 | 1 módulo con todas las llamadas, y ≥ 80 % de cobertura | 1 módulo: `engine.rs` es el único que lanza procesos. Cobertura de las líneas de producción (sin los módulos de prueba): headsetcontrol 90,0 %, perfiles 96,0 % y reaplicación 91,0 % (`cargo llvm-cov`) | pass |
@@ -119,7 +119,7 @@ Results only, not the requirements nor the strategy: every row cites by its ID w
 - **Escritorio:** el icono se registra en `xapp-sn-watcher` (NFR-05), y el vigilante de suspensión se conecta a logind sin errores. Falta una suspensión real (US-20) y ver las notificaciones de verdad.
 - **Integración continua:**
   - `rust` (formato, clippy y pruebas) falló en todos los commits de `construccion/ft-03` porque GitHub no tenía las bibliotecas de GTK 4 y clippy no compilaba `g522-control`. Desde `922f7c7` instala `libgtk-4-dev`, y pasa.
-  - `quoralfw check` falla porque GitHub no puede usar la acción `LazaroTupo/ops-marco-lab`. Ese flujo lo escribe `quoralfw install-hooks`; en este equipo, `quoralfw check .` no da errores.
+  - `quoralfw check` falla porque GitHub no puede usar la acción `LazaroTupo/ops-marco-lab`. Ese flujo lo escribe `quoralfw install-hooks`; en este equipo, `quoralfw check .` no da errores. El usuario decidió el 2026-12-24 dejarlo así por ahora: se arregla en `ops-marco-lab`.
 
 ## Security review
 - **Secretos:** ninguno. Los hooks revisan cada commit, y `quoralfw check --public .` no encuentra secretos; solo pide revisar `docs/feasibility.md`, que enseña las horas estimadas.

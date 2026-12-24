@@ -53,7 +53,7 @@ Un escenario marcado "A + manual" necesita las dos cosas: la prueba automática 
 | NFR-01, NFR-02, NFR-03, NFR-08, NFR-09 | A mano con los G522, midiendo con el log y un cronómetro. Antes de publicar y cuando cambie la reaplicación |
 | NFR-05, NFR-06, NFR-07, NFR-19 | Medidos a mano con un script en este equipo, antes de publicar. NFR-07 necesita 7 días de uso |
 | NFR-12, NFR-18, NFR-21 | A mano en la máquina virtual limpia, con el `.deb` y el modo simulador |
-| NFR-13, NFR-14, NFR-15, NFR-16, NFR-17 | A mano: capturas con Mint-Y claro y Mint-Y-Dark, teclado, Orca y extracción de cadenas de gettext |
+| NFR-13, NFR-14, NFR-15, NFR-16, NFR-17 | A mano: capturas con Mint-Y claro y Mint-Y-Dark, teclado, Orca y revisión de los textos en español (NFR-17, request 0007) |
 
 Coste: el extractor y el informe cuestan unas 3 h de las 6 h de pruebas de la viabilidad. Si se comen demasiado, el plan B son tests de Rust con el nombre del escenario y las filas escritas a mano.
 

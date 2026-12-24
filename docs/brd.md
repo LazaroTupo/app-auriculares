@@ -46,7 +46,7 @@ De más a menos importante, en la versión 1.0:
 
 Las funciones de los puntos 1 y 4 a 9 son las 9 de la 1.0: batería, presets, ecualizador de 10 bandas, ecualizador paramétrico, sidetone, apagado automático, luces, avisos de voz y LED del micrófono.
 
-La interfaz estará en español y preparada para traducirse. Si un ajuste se cambia con los auriculares apagados o fuera de alcance, se guarda y se aplica al reconectar.
+La interfaz estará en español; prepararla para traducirse queda para una versión posterior (request 0007). Si un ajuste se cambia con los auriculares apagados o fuera de alcance, se guarda y se aplica al reconectar.
 
 ## Out of scope: what it will NOT do
 - **Color RGB de las luces:** los G522 no lo exponen en headsetcontrol; solo se encienden o apagan.
@@ -60,6 +60,7 @@ La interfaz estará en español y preparada para traducirse. Si un ajuste se cam
 - **Flatpak o Snap:** complican llamar al headsetcontrol del sistema.
 - **Modificar, copiar o empaquetar headsetcontrol:** se usa el del PPA tal cual, sin fork.
 - **Actualizar el firmware** de los auriculares.
+- **Traducciones** en la 1.0: la interfaz solo está en español; prepararla para traducirse (gettext) queda para una versión posterior (request 0007).
 
 ## Business requirements
 
