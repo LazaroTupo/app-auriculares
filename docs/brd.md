@@ -46,7 +46,7 @@ De más a menos importante, en la versión 1.0:
 
 Las funciones de los puntos 1 y 4 a 9 son las 9 de la 1.0: batería, presets, ecualizador de 10 bandas, ecualizador paramétrico, sidetone, apagado automático, luces, avisos de voz y LED del micrófono.
 
-La interfaz estará en español; prepararla para traducirse queda para una versión posterior (request 0007). Si un ajuste se cambia con los auriculares apagados o fuera de alcance, se guarda y se aplica al reconectar.
+La interfaz estará en español y en inglés, con una opción para elegir el idioma (request 0007). Si un ajuste se cambia con los auriculares apagados o fuera de alcance, se guarda y se aplica al reconectar.
 
 ## Out of scope: what it will NOT do
 - **Color RGB de las luces:** los G522 no lo exponen en headsetcontrol; solo se encienden o apagan.
@@ -60,7 +60,7 @@ La interfaz estará en español; prepararla para traducirse queda para una versi
 - **Flatpak o Snap:** complican llamar al headsetcontrol del sistema.
 - **Modificar, copiar o empaquetar headsetcontrol:** se usa el del PPA tal cual, sin fork.
 - **Actualizar el firmware** de los auriculares.
-- **Traducciones** en la 1.0: la interfaz solo está en español; prepararla para traducirse (gettext) queda para una versión posterior (request 0007).
+- **Otros idiomas** en la 1.0: solo español e inglés (request 0007).
 
 ## Business requirements
 
@@ -73,6 +73,7 @@ La interfaz estará en español; prepararla para traducirse queda para una versi
 | BR-05 | Saber qué ajustes tienen aplicados los auriculares (los últimos enviados), aunque el dispositivo no permita leerlos |
 | BR-06 | Llevar los perfiles a otro equipo o guardar una copia de ellos |
 | BR-07 | Recibir las mejoras de headsetcontrol con las actualizaciones del sistema y enterarse si una actualización deja de ser compatible |
+| BR-08 | Usar la aplicación en español o en inglés, a elección del usuario (request 0007) |
 
 ## Assumptions
 Comprobado con los G522 el 2026-12-23 (request 0002):

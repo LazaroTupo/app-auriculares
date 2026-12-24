@@ -218,7 +218,7 @@ Todo queda en el equipo del usuario, en sus carpetas XDG. No hay datos personale
 | Archivo | Qué guarda | Cuánto dura |
 |---|---|---|
 | `~/.config/g522-control/perfiles.json` | Versión del formato, perfil activo, perfiles con todos sus ajustes y curvas propias del ecualizador | Hasta que el usuario lo borre |
-| `~/.local/state/g522-control/estado.json` | El estado de cada ajuste del perfil activo: aplicado, pendiente o sin aplicar | Se reescribe tras cada aplicación |
+| `~/.local/state/g522-control/estado.json` | El estado de cada ajuste del perfil activo (aplicado, pendiente o sin aplicar), la vista del ecualizador y el idioma de la interfaz (ADR-0004) | Se reescribe tras cada aplicación |
 | `~/.local/state/g522-control/g522-control.log` | Cada llamada a headsetcontrol, con hora, duración y resultado | Rota a 1 MB, con 3 copias |
 | Archivo exportado (lo elige el usuario) | Los perfiles y las curvas propias, en el mismo formato que `perfiles.json` | Lo que el usuario quiera |
 

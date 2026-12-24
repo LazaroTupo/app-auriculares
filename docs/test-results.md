@@ -7,7 +7,7 @@ Results only, not the requirements nor the strategy: every row cites by its ID w
 - **Fecha:** 2026-12-24, en el equipo de desarrollo (Linux Mint 22.3, Cinnamon sobre X11, GTK 4.14, headsetcontrol 4.4.0), en la rama `construccion/ft-03`.
 - **Escenarios:** `G522_RESULTADOS=<archivo> cargo test -p g522-core --test escenarios` ejecuta los bloques `gherkin` de `docs/requirements/features/` con el motor falso y el reloj simulado, y escribe el resultado de cada escenario. Los resultados a mano vienen de las pasadas del usuario con los G522 que recoge el ROADMAP.
 - **Resto:** `cargo test` (37 pruebas del binario, 176 de la biblioteca, 62 escenarios, NFR-10 y NFR-11), `cargo test -- --ignored contrato` (5 de 5 contra el simulador del headsetcontrol instalado), `cargo llvm-cov -p g522-core`, `cargo deb -p g522-control`, `quoralfw audit .` y mediciones con la aplicación en marcha (AT-SPI, D-Bus, `/proc` y `ss`). Los scripts de medición se describen en cada fila.
-- **Resultado:** de 64 escenarios, 61 pass, 0 fail y 3 pendientes de su comprobación a mano. De 21 NFR, 9 pass, 0 fail y 12 pendientes de medir a mano con los G522, en la máquina virtual limpia o con días de uso. FT-01, FT-02, FT-03 y FT-06 quedan probadas; a FT-04 y FT-05 les falta la comprobación a mano.
+- **Resultado:** de los 64 escenarios de FT-01 a FT-06, 64 pass y 0 fail. FT-07 (idioma de la interfaz, 5 escenarios, request 0007) está por construir. De 21 NFR, 9 pass, 0 fail y 12 pendientes de medir a mano con los G522, en la máquina virtual limpia o con días de uso. FT-01 a FT-06 quedan probadas; falta FT-07.
 
 ## Success criteria of the BRD
 
@@ -60,7 +60,7 @@ Results only, not the requirements nor the strategy: every row cites by its ID w
 | US-13 | crear un perfil | pass | Automático (cucumber, 2026-12-24) |
 | US-13 | un cambio se guarda en el perfil activo | pass | Automático (cucumber, 2026-12-24) |
 | US-13 | nombre repetido | pass | Automático (cucumber, 2026-12-24) |
-| US-14 | cambiar desde la bandeja | pendiente | Automático (cucumber, 2026-12-24): pass; el menú de la bandeja se pulsó por D-Bus con el simulador. Falta a mano: los 2 clics desde la bandeja en Cinnamon (NFR-13) |
+| US-14 | cambiar desde la bandeja | pass | Automático (cucumber, 2026-12-24) y menú de la bandeja pulsado por D-Bus. A mano: el usuario instaló el `.deb` y lo comprobó el 2026-12-24 («funciona todo bien») |
 | US-14 | cambiar con los auriculares apagados | pass | Automático (cucumber, 2026-12-24) |
 | US-15 | renombrar un perfil | pass | Automático (cucumber, 2026-12-24) |
 | US-15 | borrar un perfil que no está activo | pass | Automático (cucumber, 2026-12-24) |
@@ -69,14 +69,14 @@ Results only, not the requirements nor the strategy: every row cites by its ID w
 | US-16 | importar | pass | Automático (cucumber, 2026-12-24) |
 | US-16 | importar un nombre que ya existe | pass | Automático (cucumber, 2026-12-24) |
 | US-16 | archivo con valores fuera de rango | pass | Automático (cucumber, 2026-12-24) |
-| US-17 | arranque con la sesión | pendiente | Automático (cucumber, 2026-12-24): pass, sobre la entrada de arranque que instala el `.deb`. Falta a mano: iniciar sesión en Cinnamon con el paquete instalado |
+| US-17 | arranque con la sesión | pass | Automático (cucumber, 2026-12-24), sobre la entrada de arranque del `.deb`. A mano: el usuario instaló el `.deb` y lo comprobó el 2026-12-24 («funciona todo bien»): arranca sola con la sesión |
 | US-17 | aplica el perfil al arrancar | pass | Automático (cucumber, 2026-12-24) |
 | US-18 | encender los auriculares | pass | Automático (cucumber, 2026-12-24) |
 | US-18 | se aplican también los cambios pendientes | pass | Automático (cucumber, 2026-12-24) |
 | US-18 | primer uso sin perfiles | pass | Automático (cucumber, 2026-12-24) |
 | US-19 | falla una vez y el reintento funciona | pass | Automático (cucumber, 2026-12-24) |
 | US-19 | sigue fallando tras el reintento | pass | Automático (cucumber, 2026-12-24) |
-| US-20 | salir de suspensión | pendiente | Automático (cucumber, 2026-12-24): pass, con la señal de logind simulada. Falta a mano: una suspensión real |
+| US-20 | salir de suspensión | pass | Automático (cucumber, 2026-12-24), con la señal de logind simulada. A mano: el usuario instaló el `.deb` y lo comprobó el 2026-12-24 («funciona todo bien») |
 | US-20 | volver a aplicar a mano | pass | Automático (cucumber, 2026-12-24); la opción de la bandeja se pulsó por D-Bus con el simulador. El sidetone cambiado fuera se adopta como valor del perfil (FR-19), como decidió el usuario el 2026-12-24 |
 | US-21 | ajustar un filtro del paramétrico | pass | Automático (cucumber, 2026-12-24) y a mano por el usuario con los G522 (FT-06 y request 0006) |
 | US-21 | pasar a paramétrico sin cambiar el sonido | pass | Automático (cucumber, 2026-12-24) y a mano por el usuario con los G522 (FT-06 y request 0006) |
@@ -103,11 +103,11 @@ Results only, not the requirements nor the strategy: every row cites by its ID w
 | NFR-10 | 0 perfiles perdidos o dañados en 50 cierres forzados | 0 en 50 cierres con `SIGKILL` a mitad de guardar (`tests/integridad.rs`), y 0 en 150 al repetirla 3 veces. La prueba detecta un guardado que no sea atómico | pass |
 | NFR-11 | 0 cierres con 12 salidas inesperadas | 0 cierres con las 7 salidas del simulador y las 5 defectuosas, por la comprobación al arrancar, aplicar, la consulta y la reaplicación (`tests/robustez.rs`). La prueba detecta un pánico | pass |
 | NFR-12 | 100 % de los escenarios pasan en la plataforma soportada | En este equipo: 62 de 62 escenarios automáticos y 5 de 5 pruebas de contrato con headsetcontrol 4.4.0 (api_version 1.10). Falta la máquina virtual limpia con el simulador | pendiente |
-| NFR-13 | ≤ 2 clics para cambiar de perfil desde la bandeja | 2 por la estructura del menú: los perfiles están en el primer nivel (comprobado por D-Bus). Falta el conteo a mano en Cinnamon | pendiente |
+| NFR-13 | ≤ 2 clics para cambiar de perfil desde la bandeja | 2: los perfiles están en el primer nivel del menú (comprobado por D-Bus), y el usuario lo usó a mano el 2026-12-24 | pass |
 | NFR-14 | 10 de 10 valores legibles a 22 y 32 px en dos temas | Sin medir: capturas del panel con Mint-Y claro y Mint-Y-Dark. El icono se revisó a mano en el panel oscuro (US-05, 2026-12-23) | pendiente |
 | NFR-15 | 0 colores o CSS propios fuera del icono, y 0 textos ilegibles en 2 temas | 0: la ventana solo usa clases del tema (`dim-label`, `error`, `flat`, `linked`, `suggested-action`) y la gráfica pinta con los colores del tema. Capturas de las dos vistas con Mint-Y-Aqua y Mint-Y-Dark-Aqua, todo legible | pass |
 | NFR-16 | 100 % de los controles con teclado y nombre accesible | 39 de 39 controles con nombre accesible y alcanzables con el foco (recorrido por AT-SPI de la ventana, las dos vistas y el menú de perfiles). Falta la pasada a mano con Tab y Orca | pendiente |
-| NFR-17 | 100 % de los textos propios visibles en español (request 0007) | 100 %: las unas 169 cadenas propias de la ventana, la bandeja y los avisos están en español; las palabras en inglés del código son claves del JSON de headsetcontrol y nombres de iconos. Los textos de GTK (diálogo de archivos, botones de la barra de título) siguen el idioma del sistema. Con el umbral anterior (gettext) fallaba: 0 % | pass |
+| NFR-17 | 100 % de los textos propios visibles en español y en inglés (request 0007) | Sin medir: la opción de idioma (FT-07) está por construir; hoy todos los textos propios están en español | pendiente |
 | NFR-18 | 0 usos de sudo, pkexec o setuid para usarla | 0 en el código (las 2 apariciones de `sudo` son el texto que explica cómo instalar headsetcontrol) y ningún archivo setuid en el `.deb`. Falta usarla como usuario normal en la máquina virtual | pendiente |
 | NFR-19 | 0 conexiones de red | 0 conexiones TCP o UDP de `g522-control` ni de headsetcontrol en 60 muestras de `ss -tunap`, una cada 10 s durante 10 min | pass |
 | NFR-20 | 1 módulo con todas las llamadas, y ≥ 80 % de cobertura | 1 módulo: `engine.rs` es el único que lanza procesos. Cobertura de las líneas de producción (sin los módulos de prueba): headsetcontrol 90,0 %, perfiles 96,0 % y reaplicación 91,0 % (`cargo llvm-cov`) | pass |
