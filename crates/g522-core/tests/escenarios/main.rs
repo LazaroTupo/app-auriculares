@@ -13,10 +13,14 @@ mod perfiles;
 mod reaplicacion;
 
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use cucumber::World as _;
+use cucumber::event::ScenarioFinished;
+use cucumber::writer::Stats as _;
+use futures::FutureExt as _;
 use g522_core::ajustes::{Ajustes, ErrorDePerfil};
 use g522_core::almacen::{Almacen, ErrorDeImportacion};
 use g522_core::battery::{Aviso, TrayView};
@@ -197,18 +201,63 @@ impl Mundo {
     }
 }
 
+/// El resultado de cada escenario ejecutado: su historia, su nombre y si pasó.
+static RESULTADOS: Mutex<Vec<(String, String, bool)>> = Mutex::new(Vec::new());
+
+/// Escribe el resultado de cada escenario en JSON, para `docs/test-results.md`.
+fn escribir_resultados(ruta: &Path) {
+    let resultados = RESULTADOS.lock().map(|r| r.clone()).unwrap_or_default();
+    let filas: Vec<_> = resultados
+        .iter()
+        .map(|(historia, escenario, paso)| {
+            serde_json::json!({
+                "us": historia,
+                "escenario": escenario,
+                "resultado": if *paso { "pass" } else { "fail" },
+            })
+        })
+        .collect();
+    let texto = serde_json::to_string_pretty(&filas).expect("los resultados se pasan a JSON");
+    std::fs::write(ruta, texto).expect("se pueden escribir los resultados");
+}
+
 fn main() {
     let raiz = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let salida = Path::new(env!("CARGO_TARGET_TMPDIR")).join("features");
     extraer::generar(&raiz.join("docs/requirements/features"), &salida)
         .expect("no se pudieron extraer los escenarios de los documentos");
-    futures::executor::block_on(Mundo::cucumber().fail_on_skipped().filter_run_and_exit(
-        salida,
-        |_, _, escenario| {
-            escenario
+    let cucumber = Mundo::cucumber()
+        .fail_on_skipped()
+        .after(|_, _, escenario, fin, _| {
+            let historia = escenario
                 .tags
                 .iter()
-                .any(|t| CONSTRUIDAS.contains(&t.as_str()))
-        },
-    ));
+                .find(|t| t.starts_with("US-"))
+                .cloned()
+                .unwrap_or_default();
+            // Un paso sin implementar (saltado) cuenta como fallo, igual que en el resumen.
+            let paso = matches!(fin, ScenarioFinished::StepPassed);
+            if let Ok(mut resultados) = RESULTADOS.lock() {
+                resultados.push((historia, escenario.name.clone(), paso));
+            }
+            async {}.boxed_local()
+        });
+    let resumen = futures::executor::block_on(cucumber.filter_run(salida, |_, _, escenario| {
+        escenario
+            .tags
+            .iter()
+            .any(|t| CONSTRUIDAS.contains(&t.as_str()))
+    }));
+    // Con `G522_RESULTADOS=<archivo>`, el resultado de cada escenario queda en ese archivo.
+    if let Some(ruta) = std::env::var_os("G522_RESULTADOS") {
+        escribir_resultados(Path::new(&ruta));
+    }
+    if resumen.execution_has_failed() {
+        panic!(
+            "fallaron {} pasos; errores de lectura: {}; errores de ganchos: {}",
+            resumen.failed_steps(),
+            resumen.parsing_errors(),
+            resumen.hook_errors()
+        );
+    }
 }
