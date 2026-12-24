@@ -141,12 +141,19 @@ pub enum EngineError {
 pub trait Engine {
     /// Consulta si los G522 están conectados, apagados o sin receptor (FR-05).
     fn connection(&self) -> Result<Connection, EngineError>;
+
+    /// Envía los ajustes en una sola llamada y dice cuáles se aplicaron (RULE-01).
+    fn apply(&self, settings: &[Setting]) -> Result<Vec<Outcome>, EngineError>;
 }
 
 impl<R: Runner> Engine for HeadsetControlEngine<R> {
     fn connection(&self) -> Result<Connection, EngineError> {
         self.query()
             .map(|informe| Connection::from_report(&informe))
+    }
+
+    fn apply(&self, settings: &[Setting]) -> Result<Vec<Outcome>, EngineError> {
+        HeadsetControlEngine::apply(self, settings)
     }
 }
 
@@ -160,6 +167,12 @@ pub struct HeadsetControlEngine<R> {
 impl<R: Runner> HeadsetControlEngine<R> {
     pub fn new(runner: R, device: Device) -> Self {
         Self { runner, device }
+    }
+
+    /// El runner, para que las pruebas vean qué se le pidió.
+    #[cfg(test)]
+    pub(crate) fn runner(&self) -> &R {
+        &self.runner
     }
 
     /// Consulta la batería (y con ella, si los auriculares responden), con `--timeout 500`.
@@ -242,6 +255,15 @@ pub(crate) mod tests {
                 stdout: json.to_string(),
                 success: true,
             }))
+        }
+
+        /// Prepara otra respuesta para la llamada siguiente.
+        pub(crate) fn y_luego(self, json: &str) -> Self {
+            self.respuestas.borrow_mut().push_back(Ok(RunOutput {
+                stdout: json.to_string(),
+                success: true,
+            }));
+            self
         }
     }
 

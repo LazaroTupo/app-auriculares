@@ -3,6 +3,7 @@
 //! con su historia (`@US-NN`). Solo se ejecutan las historias ya construidas, y en ellas un paso
 //! sin implementar cuenta como fallo.
 
+mod ajustes;
 mod bateria;
 mod conexion;
 mod extraer;
@@ -17,11 +18,14 @@ use g522_core::compat::Compatibility;
 use g522_core::connection::Connection;
 use g522_core::engine::{Device, HeadsetControlEngine, Outcome};
 use g522_core::monitor::Monitor;
+use g522_core::settings::Setting;
 
 use falso::FakeRunner;
 
 /// Historias construidas: sus escenarios tienen que pasar. US-04 se comprueba a mano.
-const CONSTRUIDAS: &[&str] = &["US-01", "US-02", "US-03", "US-05", "US-06", "US-07"];
+const CONSTRUIDAS: &[&str] = &[
+    "US-01", "US-02", "US-03", "US-05", "US-06", "US-07", "US-08",
+];
 
 #[derive(Debug, Default, cucumber::World)]
 pub struct Mundo {
@@ -34,6 +38,8 @@ pub struct Mundo {
     pub cambios: Vec<TrayView>,
     /// Cada aviso de batería baja que mandó el monitor.
     pub avisos: Vec<Aviso>,
+    /// El último ajuste elegido en la ventana.
+    pub elegido: Option<Setting>,
     /// Reloj simulado: un instante de partida y lo que ha avanzado desde entonces.
     inicio: Option<Instant>,
     transcurrido: Duration,
@@ -48,14 +54,22 @@ impl Mundo {
         self.transcurrido += Duration::from_secs(segundos);
     }
 
+    /// El coordinador, creado la primera vez que se usa.
+    pub fn coordinador(&mut self) -> &mut Monitor<HeadsetControlEngine<FakeRunner>> {
+        let motor = self.motor();
+        self.monitor.get_or_insert_with(|| Monitor::new(motor))
+    }
+
+    /// Elegir un ajuste en la ventana: el coordinador lo envía a headsetcontrol.
+    pub fn aplicar(&mut self, ajuste: Setting) {
+        self.elegido = Some(ajuste);
+        self.coordinador().aplicar(ajuste);
+    }
+
     /// Una consulta del monitor de conexión, en el instante simulado.
     pub fn consultar_bateria(&mut self) {
         let ahora = self.ahora();
-        let motor = self.motor();
-        let paso = self
-            .monitor
-            .get_or_insert_with(|| Monitor::new(motor))
-            .step(ahora);
+        let paso = self.coordinador().step(ahora);
         self.cambios.extend(paso.vista);
         self.avisos.extend(paso.aviso);
     }

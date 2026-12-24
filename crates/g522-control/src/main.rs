@@ -10,33 +10,44 @@ mod window;
 
 use std::cell::Cell;
 use std::rc::Rc;
+use std::sync::mpsc::{self, Receiver};
 
+use g522_core::ajustes::Ajustes;
 use g522_core::engine::{Device, HeadsetControlEngine, ProcessRunner};
-use g522_core::monitor::{Evento, Monitor, SystemClock};
+use g522_core::monitor::{Evento, Monitor, Orden, SystemClock};
 use gtk::glib;
 use gtk::prelude::*;
 use ksni::blocking::{Handle, TrayMethods};
 
-use tray::{Bandeja, Orden};
+use tray::Bandeja;
 
 const APP_ID: &str = "io.github.LazaroTupo.G522Control";
 
 /// El coordinador vive en su propio hilo y es el único que llama a headsetcontrol, así que las
 /// llamadas nunca se solapan. Actualiza el icono y muestra los avisos directamente: la bandeja
-/// tiene su propio hilo y el bucle de GTK nunca espera a headsetcontrol (NFR-04). Termina con el
+/// tiene su propio hilo. Recibe las órdenes de la ventana por `buzon` y le devuelve los ajustes por
+/// `a_la_ventana`, así que el bucle de GTK nunca espera a headsetcontrol (NFR-04). Termina con el
 /// proceso.
-fn arrancar_coordinador(bandeja: Handle<Bandeja>) {
+fn arrancar_coordinador(
+    bandeja: Handle<Bandeja>,
+    buzon: Receiver<Orden>,
+    a_la_ventana: async_channel::Sender<Ajustes>,
+) {
     let motor = HeadsetControlEngine::new(ProcessRunner::headsetcontrol(), Device::from_env());
     let lanzado = std::thread::Builder::new()
         .name("coordinador".into())
         .spawn(move || {
             Monitor::new(motor).run(
                 &SystemClock,
+                &buzon,
                 |evento| match evento {
                     Evento::Vista(vista) => {
                         bandeja.update(|b| b.vista = Some(vista));
                     }
                     Evento::Aviso(aviso) => avisos::mostrar(&aviso),
+                    Evento::Ajustes(ajustes) => {
+                        let _ = a_la_ventana.send_blocking(ajustes);
+                    }
                 },
                 || !bandeja.is_closed(),
             );
@@ -50,8 +61,14 @@ fn main() -> glib::ExitCode {
     // Desde el arranque de la sesión se lanza con `--bandeja`: solo el icono, sin abrir la ventana.
     let solo_bandeja = std::env::args().any(|a| a == "--bandeja");
     let app = gtk::Application::builder().application_id(APP_ID).build();
+    let (ordenes, buzon) = mpsc::channel();
+    let ventana = window::Ventana::new(ordenes);
+    // El buzón pasa al coordinador cuando arranca.
+    let buzon = Cell::new(Some(buzon));
 
-    app.connect_startup(|app| {
+    let ventana_inicio = ventana.clone();
+    app.connect_startup(move |app| {
+        let ventana = ventana_inicio.clone();
         let (ordenes, recibidas) = async_channel::unbounded();
         let mut nueva = Bandeja::new(ordenes);
         // La fuente del escritorio (Cinnamon la pasa a GTK), para que el número se vea como el
@@ -66,9 +83,18 @@ fn main() -> glib::ExitCode {
                 None
             }
         };
-        if let Some(bandeja) = bandeja.clone() {
-            arrancar_coordinador(bandeja);
+        let (a_la_ventana, ajustes_nuevos) = async_channel::unbounded();
+        if let (Some(bandeja), Some(buzon)) = (bandeja.clone(), buzon.take()) {
+            arrancar_coordinador(bandeja, buzon, a_la_ventana);
         }
+        glib::spawn_future_local({
+            let ventana = ventana.clone();
+            async move {
+                while let Ok(ajustes) = ajustes_nuevos.recv().await {
+                    ventana.recibir(ajustes);
+                }
+            }
+        });
         // La aplicación sigue viva sin ventanas mientras esté en la bandeja.
         let retencion = app.hold();
         let app = app.clone();
@@ -76,8 +102,8 @@ fn main() -> glib::ExitCode {
             let _retencion = retencion;
             while let Ok(orden) = recibidas.recv().await {
                 match orden {
-                    Orden::AbrirVentana => window::mostrar(&app),
-                    Orden::Salir => {
+                    tray::Orden::AbrirVentana => ventana.mostrar(&app),
+                    tray::Orden::Salir => {
                         if let Some(bandeja) = &bandeja {
                             bandeja.shutdown();
                         }
@@ -93,7 +119,7 @@ fn main() -> glib::ExitCode {
     let primera = Rc::new(Cell::new(true));
     app.connect_activate(move |app| {
         if !(primera.replace(false) && solo_bandeja) {
-            window::mostrar(app);
+            ventana.mostrar(app);
         }
     });
 

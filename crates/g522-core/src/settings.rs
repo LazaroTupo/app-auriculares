@@ -44,6 +44,42 @@ impl Setting {
             Self::MicLedBrightness(_) => "CAP_MICROPHONE_MUTE_LED_BRIGHTNESS",
         }
     }
+
+    /// Qué ajuste de los auriculares cambia.
+    pub fn clave(&self) -> Clave {
+        match self {
+            Self::EqualizerPreset(_) | Self::EqualizerCurve(_) => Clave::Ecualizador,
+            Self::Sidetone(_) => Clave::Sidetone,
+            Self::InactiveTime(_) => Clave::ApagadoAutomatico,
+            Self::Lights(_) => Clave::Luces,
+            Self::VoicePrompts(_) => Clave::AvisosDeVoz,
+            Self::MicLedBrightness(_) => Clave::LedMicrofono,
+        }
+    }
+}
+
+/// Los 5 presets de los G522, con el nombre que les da G HUB, en el orden en que los numera
+/// headsetcontrol (`-p 0` a `-p 4`).
+pub const PRESETS: [&str; 5] = ["Default", "Bass Boost", "Gaming", "Gaming - FPS", "Media"];
+
+/// El número de un preset a partir de su nombre.
+pub fn preset_por_nombre(nombre: &str) -> Option<u8> {
+    PRESETS
+        .iter()
+        .position(|p| *p == nombre)
+        .and_then(|i| u8::try_from(i).ok())
+}
+
+/// Cada ajuste de los auriculares. El ecualizador es uno solo, sea un preset o una curva, porque
+/// los auriculares solo tienen un valor activo (RULE-10).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Clave {
+    Ecualizador,
+    Sidetone,
+    ApagadoAutomatico,
+    Luces,
+    AvisosDeVoz,
+    LedMicrofono,
 }
 
 /// headsetcontrol recibe el sidetone de 0 a 128; el auricular guarda 10 pasos (0–9).
@@ -117,5 +153,24 @@ mod tests {
             Setting::MicLedBrightness(0).capability(),
             "CAP_MICROPHONE_MUTE_LED_BRIGHTNESS"
         );
+    }
+
+    #[test]
+    fn los_presets_se_numeran_como_en_headsetcontrol() {
+        assert_eq!(preset_por_nombre("Default"), Some(0));
+        assert_eq!(preset_por_nombre("Gaming - FPS"), Some(3));
+        assert_eq!(preset_por_nombre("Media"), Some(4));
+        assert_eq!(preset_por_nombre("Jazz"), None);
+    }
+
+    #[test]
+    fn preset_y_curva_cambian_el_mismo_ajuste() {
+        assert_eq!(Setting::EqualizerPreset(3).clave(), Clave::Ecualizador);
+        assert_eq!(
+            Setting::EqualizerCurve([0.0; 10]).clave(),
+            Clave::Ecualizador
+        );
+        assert_eq!(Setting::Sidetone(3).clave(), Clave::Sidetone);
+        assert_eq!(Setting::Lights(true).clave(), Clave::Luces);
     }
 }

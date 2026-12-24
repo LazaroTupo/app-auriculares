@@ -22,7 +22,11 @@ fn contrato_el_headsetcontrol_instalado_es_compatible() {
 #[ignore = "necesita headsetcontrol instalado"]
 fn contrato_el_simulador_confirma_los_ajustes_enviados() {
     let r = simulador(0)
-        .apply(&[Setting::Sidetone(4), Setting::Lights(true)])
+        .apply(&[
+            Setting::EqualizerPreset(3),
+            Setting::Sidetone(4),
+            Setting::Lights(true),
+        ])
         .expect("headsetcontrol responde");
     assert!(r.iter().all(|o| o.applied), "{r:?}");
 }
