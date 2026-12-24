@@ -1,4 +1,4 @@
-<!-- status: draft -->
+<!-- status: approved 2026-12-24 · seal 45147e6b1daa -->
 # Request 0006 · Vista del ecualizador independiente del valor aplicado
 
 An intake request records something that comes into the project: what was asked and what was decided. The analysis goes to the BRD and the features. Once decided, it is final: if later something has to be removed or changed, that is a new request.
