@@ -6,6 +6,7 @@
 mod avisos;
 mod editor_parametrico;
 mod icon;
+mod idioma;
 mod suspension;
 mod tray;
 mod window;
@@ -19,6 +20,7 @@ use g522_core::almacen::Almacen;
 use g522_core::connection::EstadoDeLosAuriculares;
 use g522_core::engine::{Device, HeadsetControlEngine, ProcessRunner};
 use g522_core::monitor::{Evento, Informe, Monitor, Orden, SystemClock};
+use g522_core::textos::Idioma;
 use gtk::glib;
 use gtk::prelude::*;
 use ksni::blocking::{Handle, TrayMethods};
@@ -58,6 +60,8 @@ fn arrancar_coordinador(
     let lanzado = std::thread::Builder::new()
         .name("coordinador".into())
         .spawn(move || {
+            // El idioma de los últimos ajustes, para la bandeja y los avisos (FT-07).
+            let mut idioma = Idioma::default();
             monitor.run(
                 &SystemClock,
                 &buzon,
@@ -65,15 +69,17 @@ fn arrancar_coordinador(
                     Evento::Vista(vista) => {
                         bandeja.update(|b| b.vista = Some(vista));
                     }
-                    Evento::Aviso(aviso) => avisos::mostrar(&aviso),
-                    Evento::NoAplicados(claves) => avisos::mostrar_no_aplicados(&claves),
+                    Evento::Aviso(aviso) => avisos::mostrar(&aviso, idioma),
+                    Evento::NoAplicados(claves) => avisos::mostrar_no_aplicados(&claves, idioma),
                     Evento::Ajustes(ajustes) => {
                         // El menú de la bandeja muestra los perfiles y el activo (FR-31).
                         let perfiles = ajustes.nombres_de_perfiles();
                         let activo = ajustes.perfil_activo().map(str::to_owned);
+                        idioma = ajustes.idioma();
                         bandeja.update(|b| {
                             b.perfiles = perfiles;
                             b.activo = activo;
+                            b.idioma = idioma;
                         });
                         let _ = a_la_ventana.send_blocking(ALaVentana::Ajustes(ajustes));
                     }

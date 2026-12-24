@@ -11,6 +11,7 @@ use g522_core::compat::Compatibility;
 use g522_core::engine::{Device, HeadsetControlEngine, RunError, RunOutput, Runner};
 use g522_core::monitor::Monitor;
 use g522_core::settings::Setting;
+use g522_core::textos::Idioma;
 
 /// headsetcontrol falso que responde siempre lo mismo.
 struct Fijo(Result<RunOutput, RunError>);
@@ -77,7 +78,7 @@ fn salidas() -> Vec<(String, Result<RunOutput, RunError>)> {
 fn recorrer(respuesta: Result<RunOutput, RunError>) {
     let motor = || HeadsetControlEngine::new(Fijo(respuesta.clone()), Device::G522);
     let compat = Compatibility::check(&motor());
-    let _ = (compat.controls_enabled(), compat.notice());
+    let _ = (compat.controls_enabled(), compat.notice(Idioma::Espanol));
 
     let mut coordinador = Monitor::new(motor());
     coordinador

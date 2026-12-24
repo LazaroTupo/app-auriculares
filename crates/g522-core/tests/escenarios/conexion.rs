@@ -5,6 +5,7 @@ use g522_core::compat::Compatibility;
 use g522_core::connection::Connection;
 use g522_core::engine::{Engine, RunError};
 use g522_core::settings::Setting;
+use g522_core::textos::Idioma;
 
 use crate::Mundo;
 use crate::falso::muestra;
@@ -59,18 +60,18 @@ fn controles_desactivados(m: &mut Mundo) {
 
 #[then("no aparece ningún aviso")]
 fn sin_aviso(m: &mut Mundo) {
-    assert_eq!(m.compat().notice(), None);
+    assert_eq!(m.compat().notice(Idioma::Espanol), None);
 }
 
 #[then("veo un aviso que explica cómo instalarlo desde el PPA")]
 fn aviso_ppa(m: &mut Mundo) {
-    let aviso = m.compat().notice().expect("hay aviso");
+    let aviso = m.compat().notice(Idioma::Espanol).expect("hay aviso");
     assert!(aviso.contains("ppa:sapd/headsetcontrol"), "{aviso}");
 }
 
 #[then("veo un aviso de versión incompatible")]
 fn aviso_incompatible(m: &mut Mundo) {
-    let aviso = m.compat().notice().expect("hay aviso");
+    let aviso = m.compat().notice(Idioma::Espanol).expect("hay aviso");
     assert!(aviso.contains("incompatible"), "{aviso}");
 }
 

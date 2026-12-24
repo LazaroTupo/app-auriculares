@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use crate::ecualizador::Curvas;
 use crate::engine::Outcome;
 use crate::settings::{Clave, Setting};
+use crate::textos::{Idioma, Texto};
 
 /// Si los auriculares tienen el valor elegido (FR-24).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
@@ -22,12 +23,13 @@ pub enum Estado {
 
 impl Estado {
     /// El texto que se ve junto al ajuste (`docs/ui/style-guide.md`).
-    pub fn texto(self) -> &'static str {
+    pub fn texto(self, idioma: Idioma) -> &'static str {
         match self {
-            Self::SinAplicar => "Sin aplicar",
-            Self::Pendiente => "Pendiente",
-            Self::Aplicado => "Aplicado",
+            Self::SinAplicar => Texto::SinAplicar,
+            Self::Pendiente => Texto::Pendiente,
+            Self::Aplicado => Texto::Aplicado,
         }
+        .en(idioma)
     }
 }
 
@@ -45,6 +47,19 @@ pub enum ErrorDePerfil {
     EsElActivo,
     #[error("Ese perfil no existe.")]
     NoExiste,
+}
+
+impl ErrorDePerfil {
+    /// Lo que se le dice al usuario, en su idioma.
+    pub fn texto(self, idioma: Idioma) -> &'static str {
+        match self {
+            Self::Vacio => Texto::EscribeUnNombre,
+            Self::Repetido => Texto::PerfilRepetido,
+            Self::EsElActivo => Texto::PerfilActivoNoSeBorra,
+            Self::NoExiste => Texto::PerfilNoExiste,
+        }
+        .en(idioma)
+    }
 }
 
 /// Los valores de un perfil que no es el activo (RULE-14).
@@ -71,6 +86,8 @@ pub struct Ajustes {
     ultima_de_bandas: Option<Setting>,
     /// La vista del ecualizador que eligió el usuario: paramétrica o de 10 bandas (RULE-19).
     vista_parametrica: bool,
+    /// El idioma de la interfaz (FR-45); sin elegir, español (RULE-22).
+    idioma: Idioma,
 }
 
 impl Ajustes {
@@ -195,7 +212,7 @@ impl Ajustes {
             .into_iter()
             .map(|(nombre, perfil)| {
                 let base = match nombre.trim() {
-                    "" => "Perfil importado",
+                    "" => Texto::PerfilImportado.en(self.idioma),
                     limpio => limpio,
                 };
                 let mut candidato = base.to_string();
@@ -246,6 +263,14 @@ impl Ajustes {
         }
     }
 
+    pub fn idioma(&self) -> Idioma {
+        self.idioma
+    }
+
+    pub fn poner_idioma(&mut self, idioma: Idioma) {
+        self.idioma = idioma;
+    }
+
     pub fn vista_parametrica(&self) -> bool {
         self.vista_parametrica
     }
@@ -278,7 +303,7 @@ impl Ajustes {
     /// Elige un valor: queda pendiente hasta que headsetcontrol confirme que se aplicó.
     pub fn elegir(&mut self, ajuste: Setting) {
         if self.activo.is_none() {
-            self.activo = Some(PERFIL_INICIAL.into());
+            self.activo = Some(Texto::PerfilInicial.en(self.idioma).into());
         }
         self.al_cambiar_ecualizador(ajuste);
         self.valores
@@ -354,6 +379,20 @@ impl Ajustes {
 mod tests {
     use super::*;
     use crate::parametrico::desde_bandas;
+
+    #[test]
+    fn los_estados_y_los_errores_de_perfil_se_leen_en_ingles() {
+        assert_eq!(Estado::Pendiente.texto(Idioma::Ingles), "Pending");
+        assert_eq!(Estado::Aplicado.texto(Idioma::Ingles), "Applied");
+        assert_eq!(
+            ErrorDePerfil::EsElActivo.texto(Idioma::Ingles),
+            "It is the active profile: activate another one before deleting it."
+        );
+        assert_eq!(
+            ErrorDePerfil::Repetido.texto(Idioma::Espanol),
+            ErrorDePerfil::Repetido.to_string()
+        );
+    }
 
     fn resultado(setting: Setting, applied: bool) -> Outcome {
         Outcome {
@@ -682,6 +721,22 @@ mod tests {
     }
 
     #[test]
+    fn el_idioma_empieza_en_espanol_y_se_puede_cambiar() {
+        let mut ajustes = Ajustes::default();
+        assert_eq!(ajustes.idioma(), Idioma::Espanol);
+        ajustes.poner_idioma(Idioma::Ingles);
+        assert_eq!(ajustes.idioma(), Idioma::Ingles);
+    }
+
+    #[test]
+    fn el_perfil_inicial_se_llama_en_el_idioma_elegido() {
+        let mut ajustes = Ajustes::default();
+        ajustes.poner_idioma(Idioma::Ingles);
+        ajustes.elegir(Setting::Sidetone(3));
+        assert_eq!(ajustes.perfil_activo(), Some("Default"));
+    }
+
+    #[test]
     fn la_vista_empieza_en_10_bandas() {
         assert!(!Ajustes::default().vista_parametrica());
     }
@@ -703,8 +758,8 @@ mod tests {
 
     #[test]
     fn cada_estado_tiene_su_texto_sin_emojis() {
-        assert_eq!(Estado::Aplicado.texto(), "Aplicado");
-        assert_eq!(Estado::Pendiente.texto(), "Pendiente");
-        assert_eq!(Estado::SinAplicar.texto(), "Sin aplicar");
+        assert_eq!(Estado::Aplicado.texto(Idioma::Espanol), "Aplicado");
+        assert_eq!(Estado::Pendiente.texto(Idioma::Espanol), "Pendiente");
+        assert_eq!(Estado::SinAplicar.texto(Idioma::Espanol), "Sin aplicar");
     }
 }

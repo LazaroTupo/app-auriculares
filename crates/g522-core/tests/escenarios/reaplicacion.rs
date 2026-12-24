@@ -8,6 +8,7 @@ use g522_core::ajustes::Estado;
 use g522_core::engine::RunError;
 use g522_core::monitor::{ESPERA_DESCONECTADOS, aviso_de_no_aplicados};
 use g522_core::settings::{Clave, Setting};
+use g522_core::textos::Idioma;
 
 use crate::ajustes::opciones_esperadas;
 use crate::falso::muestra;
@@ -364,7 +365,7 @@ fn ninguna_notificacion(m: &mut Mundo) {
 #[then(regex = r"^aparece una notificación que dice que (.+)$")]
 fn notificacion_que_dice(m: &mut Mundo, texto: String) {
     let claves = m.no_aplicados.last().expect("apareció una notificación");
-    let aviso = aviso_de_no_aplicados(claves);
+    let aviso = aviso_de_no_aplicados(claves, Idioma::Espanol);
     assert!(
         aviso.detalle.to_lowercase().contains(&texto.to_lowercase()),
         "esperaba «{texto}» en {aviso:?}"

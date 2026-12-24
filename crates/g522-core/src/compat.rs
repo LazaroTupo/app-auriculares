@@ -2,6 +2,7 @@
 //! RULE-02).
 
 use crate::engine::{EngineError, HeadsetControlEngine, RunError, Runner};
+use crate::textos::{Idioma, Texto};
 
 /// El resultado de la comprobación de headsetcontrol al arrancar.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,24 +44,16 @@ impl Compatibility {
     }
 
     /// El aviso que ve el usuario, si hay que mostrar alguno.
-    pub fn notice(&self) -> Option<String> {
+    pub fn notice(&self, idioma: Idioma) -> Option<String> {
         match self {
             Self::Ready { .. } => None,
-            Self::NotInstalled => Some(
-                "No se encuentra headsetcontrol. Instálalo desde su PPA: \
-                 sudo add-apt-repository ppa:sapd/headsetcontrol && \
-                 sudo apt install headsetcontrol"
-                    .into(),
-            ),
-            Self::Incompatible { api_version } => Some(format!(
-                "Este headsetcontrol usa la versión {api_version} de su formato, incompatible \
-                 con G522 Control, que necesita la 1.x. Actualiza G522 Control o vuelve a una \
-                 versión anterior de headsetcontrol."
-            )),
-            Self::Unusable { reason } => Some(format!(
-                "headsetcontrol no responde como se esperaba ({reason}). \
-                 Los controles quedan desactivados."
-            )),
+            Self::NotInstalled => Some(Texto::HeadsetcontrolNoInstalado.en(idioma).into()),
+            Self::Incompatible { api_version } => {
+                Some(Texto::HeadsetcontrolIncompatible.con(idioma, &[api_version]))
+            }
+            Self::Unusable { reason } => {
+                Some(Texto::HeadsetcontrolInutilizable.con(idioma, &[reason]))
+            }
         }
     }
 }
@@ -70,6 +63,13 @@ mod tests {
     use super::*;
     use crate::engine::tests::{FakeRunner, muestra};
     use crate::engine::{Device, RunError};
+
+    #[test]
+    fn el_aviso_de_instalar_headsetcontrol_se_lee_en_ingles() {
+        let aviso = Compatibility::NotInstalled.notice(Idioma::Ingles).unwrap();
+        assert!(aviso.starts_with("headsetcontrol was not found"), "{aviso}");
+        assert!(aviso.contains("ppa:sapd/headsetcontrol"));
+    }
 
     fn con_api(api: &str) -> String {
         muestra("g522-success-battery_available").replacen(
@@ -94,7 +94,7 @@ mod tests {
             }
         );
         assert!(c.controls_enabled());
-        assert_eq!(c.notice(), None);
+        assert_eq!(c.notice(Idioma::Espanol), None);
     }
 
     #[test]
@@ -102,7 +102,11 @@ mod tests {
         let c = comprobar(FakeRunner::con(Err(RunError::NotFound)));
         assert_eq!(c, Compatibility::NotInstalled);
         assert!(!c.controls_enabled());
-        assert!(c.notice().unwrap().contains("ppa:sapd/headsetcontrol"));
+        assert!(
+            c.notice(Idioma::Espanol)
+                .unwrap()
+                .contains("ppa:sapd/headsetcontrol")
+        );
     }
 
     #[test]
@@ -115,7 +119,7 @@ mod tests {
             }
         );
         assert!(!c.controls_enabled());
-        assert!(c.notice().unwrap().contains("2.0"));
+        assert!(c.notice(Idioma::Espanol).unwrap().contains("2.0"));
     }
 
     #[test]
@@ -140,7 +144,7 @@ mod tests {
         ] {
             assert!(matches!(c, Compatibility::Unusable { .. }));
             assert!(!c.controls_enabled());
-            assert!(c.notice().is_some());
+            assert!(c.notice(Idioma::Espanol).is_some());
         }
     }
 }

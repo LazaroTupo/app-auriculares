@@ -1,6 +1,7 @@
 //! Los ajustes que se pueden enviar a los G522, con sus opciones de headsetcontrol.
 
 use crate::parametrico::Parametrico;
+use crate::textos::{Idioma, Texto};
 
 /// Un ajuste de los G522. Los rangos ya están validados por quien lo crea.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -97,16 +98,17 @@ pub enum Clave {
 }
 
 impl Clave {
-    /// Cómo se nombra el ajuste en un texto, con su artículo: "las luces".
-    pub fn nombre(self) -> &'static str {
+    /// Cómo se nombra el ajuste en un texto, con su artículo: "las luces", "the lights".
+    pub fn nombre(self, idioma: Idioma) -> &'static str {
         match self {
-            Self::Ecualizador => "el ecualizador",
-            Self::Sidetone => "el sidetone",
-            Self::ApagadoAutomatico => "el apagado automático",
-            Self::Luces => "las luces",
-            Self::AvisosDeVoz => "los avisos de voz",
-            Self::LedMicrofono => "el LED de silencio del micrófono",
+            Self::Ecualizador => Texto::NombreEcualizador,
+            Self::Sidetone => Texto::NombreSidetone,
+            Self::ApagadoAutomatico => Texto::NombreApagadoAutomatico,
+            Self::Luces => Texto::NombreLuces,
+            Self::AvisosDeVoz => Texto::NombreAvisosDeVoz,
+            Self::LedMicrofono => Texto::NombreLedDeSilencio,
         }
+        .en(idioma)
     }
 
     /// Si su nombre va en plural, para concordar el verbo.

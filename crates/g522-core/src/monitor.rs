@@ -13,6 +13,7 @@ use crate::connection::{Connection, EstadoDeLosAuriculares, Lectura};
 use crate::ecualizador::{NombreInvalido, es_parametrico, propia_de};
 use crate::engine::Engine;
 use crate::settings::{Clave, Setting};
+use crate::textos::{Idioma, Texto};
 
 /// Con los auriculares conectados se consulta cada 1,5 s, para notar el apagado en ≤ 3 s (NFR-03).
 pub const ESPERA_CONECTADOS: Duration = Duration::from_millis(1500);
@@ -63,6 +64,8 @@ pub enum Orden {
     /// Volver a aplicar el perfil activo: al salir de suspensión (FR-40) o a mano desde la
     /// bandeja (FR-41).
     Reaplicar,
+    /// Cambiar el idioma de la interfaz (FR-45). No llama a headsetcontrol.
+    CambiarIdioma(Idioma),
 }
 
 /// De dónde llegan las órdenes mientras el coordinador espera a la siguiente consulta.
@@ -249,6 +252,12 @@ impl<E: Engine> Monitor<E> {
 
     /// Pide volver a aplicar el perfil activo en la consulta siguiente, como si los auriculares
     /// acabaran de conectarse (FR-40, FR-41). Si están apagados, se aplicará cuando vuelvan.
+    /// Cambia el idioma de la interfaz y lo guarda (FR-45, FR-48). No llama a headsetcontrol.
+    pub fn cambiar_idioma(&mut self, idioma: Idioma) {
+        self.ajustes.poner_idioma(idioma);
+        self.guardar();
+    }
+
     pub fn pedir_reaplicar(&mut self) {
         self.conectados = None;
     }
@@ -379,10 +388,15 @@ impl<E: Engine> Monitor<E> {
     fn atender(&mut self, orden: Orden) -> Option<Informe> {
         match orden {
             Orden::Exportar(ruta) => {
-                return Some(informe_de_exportacion(&ruta, &self.exportar(&ruta)));
+                let idioma = self.ajustes.idioma();
+                return Some(informe_de_exportacion(&ruta, &self.exportar(&ruta), idioma));
             }
-            Orden::Importar(ruta) => return Some(informe_de_importacion(&self.importar(&ruta))),
+            Orden::Importar(ruta) => {
+                let resultado = self.importar(&ruta);
+                return Some(informe_de_importacion(&resultado, self.ajustes.idioma()));
+            }
             Orden::Reaplicar => self.pedir_reaplicar(),
+            Orden::CambiarIdioma(idioma) => self.cambiar_idioma(idioma),
             Orden::Aplicar(ajuste) => {
                 self.aplicar(ajuste);
             }
@@ -453,11 +467,11 @@ impl<E: Engine> Monitor<E> {
 
 /// El aviso del escritorio con los ajustes que no se aplicaron al volver a aplicar el perfil
 /// (FR-39).
-pub fn aviso_de_no_aplicados(claves: &[Clave]) -> Informe {
-    let nombres: Vec<&str> = claves.iter().map(|c| c.nombre()).collect();
+pub fn aviso_de_no_aplicados(claves: &[Clave], idioma: Idioma) -> Informe {
+    let nombres: Vec<&str> = claves.iter().map(|c| c.nombre(idioma)).collect();
     let lista = match nombres.split_last() {
         Some((ultimo, [])) => (*ultimo).to_string(),
-        Some((ultimo, antes)) => format!("{} y {ultimo}", antes.join(", ")),
+        Some((ultimo, antes)) => Texto::Y.con(idioma, &[&antes.join(", "), ultimo]),
         None => String::new(),
     };
     let mut letras = lista.chars();
@@ -466,58 +480,69 @@ pub fn aviso_de_no_aplicados(claves: &[Clave]) -> Informe {
         .map(|primera| primera.to_uppercase().chain(letras).collect())
         .unwrap_or_default();
     let plural = claves.len() > 1 || claves.first().is_some_and(|c| c.es_plural());
-    let (aplico, queda, volvera) = if plural {
-        ("aplicaron", "Quedan pendientes", "volverán")
+    let frase = if plural {
+        Texto::NoAplicadosVarios
     } else {
-        ("aplicó", "Queda pendiente", "volverá")
+        Texto::NoAplicadoUno
     };
     Informe {
-        titulo: "Ajustes sin aplicar".into(),
-        detalle: format!(
-            "{lista} no se {aplico}. {queda} y se {volvera} a aplicar al reconectar los auriculares."
-        ),
+        titulo: Texto::NoAplicadosTitulo.en(idioma).into(),
+        detalle: frase.con(idioma, &[&lista]),
+    }
+}
+
+/// El aviso del escritorio cuando la batería baja del 20 % o del 10 % (FR-12).
+pub fn aviso_de_bateria(aviso: &Aviso, idioma: Idioma) -> Informe {
+    Informe {
+        titulo: Texto::BateriaBajaTitulo.con(idioma, &[&aviso.umbral.to_string()]),
+        detalle: Texto::BateriaBajaDetalle.con(idioma, &[&aviso.nivel.to_string()]),
     }
 }
 
 /// Lo que ve el usuario tras exportar (FR-32).
-pub fn informe_de_exportacion(ruta: &Path, resultado: &std::io::Result<()>) -> Informe {
+pub fn informe_de_exportacion(
+    ruta: &Path,
+    resultado: &std::io::Result<()>,
+    idioma: Idioma,
+) -> Informe {
+    let ruta = ruta.display().to_string();
     match resultado {
         Ok(()) => Informe {
-            titulo: "Perfiles exportados".into(),
-            detalle: format!("Se guardaron en {}.", ruta.display()),
+            titulo: Texto::ExportadosTitulo.en(idioma).into(),
+            detalle: Texto::ExportadosDetalle.con(idioma, &[&ruta]),
         },
         Err(error) => Informe {
-            titulo: "No se pudieron exportar los perfiles".into(),
-            detalle: format!("No se puede escribir {}: {error}", ruta.display()),
+            titulo: Texto::ExportarFalloTitulo.en(idioma).into(),
+            detalle: Texto::ExportarFalloDetalle.con(idioma, &[&ruta, &error.to_string()]),
         },
     }
 }
 
 /// Lo que ve el usuario tras importar (FR-33).
-pub fn informe_de_importacion(resultado: &Result<Vec<String>, ErrorDeImportacion>) -> Informe {
+pub fn informe_de_importacion(
+    resultado: &Result<Vec<String>, ErrorDeImportacion>,
+    idioma: Idioma,
+) -> Informe {
     let (titulo, detalle) = match resultado {
-        Err(error) => ("No se pudieron importar los perfiles", error.to_string()),
+        Err(error) => (Texto::ImportarFalloTitulo, error.texto(idioma)),
         Ok(nombres) => match nombres.as_slice() {
             [] => (
-                "No se importó ningún perfil",
-                "El archivo no trae ningún perfil.".into(),
+                Texto::NingunPerfilTitulo,
+                Texto::NingunPerfilDetalle.en(idioma).into(),
             ),
             [nombre] => (
-                "Perfiles importados",
-                format!("Se importó el perfil {nombre}."),
+                Texto::ImportadosTitulo,
+                Texto::ImportadoUno.con(idioma, &[nombre]),
             ),
             varios => (
-                "Perfiles importados",
-                format!(
-                    "Se importaron {} perfiles: {}.",
-                    varios.len(),
-                    varios.join(", ")
-                ),
+                Texto::ImportadosTitulo,
+                Texto::ImportadosVarios
+                    .con(idioma, &[&varios.len().to_string(), &varios.join(", ")]),
             ),
         },
     };
     Informe {
-        titulo: titulo.into(),
+        titulo: titulo.en(idioma).into(),
         detalle,
     }
 }
@@ -533,6 +558,54 @@ mod tests {
     use crate::engine::tests::{FakeRunner, muestra};
     use crate::engine::{Device, HeadsetControlEngine, RunError};
     use crate::settings::Clave;
+
+    #[test]
+    fn los_avisos_y_los_informes_se_leen_en_ingles() {
+        assert_eq!(
+            aviso_de_no_aplicados(&[Clave::Luces], Idioma::Ingles).detalle,
+            "The lights were not applied. They remain pending and will be applied again when \
+             the headset reconnects."
+        );
+        assert!(
+            aviso_de_no_aplicados(&[Clave::Sidetone], Idioma::Ingles)
+                .detalle
+                .starts_with("The sidetone was not applied. It remains pending")
+        );
+        assert!(
+            aviso_de_no_aplicados(&[Clave::Ecualizador, Clave::Luces], Idioma::Ingles)
+                .detalle
+                .starts_with("The equalizer and the lights were not applied.")
+        );
+        let bateria = aviso_de_bateria(
+            &Aviso {
+                umbral: 20,
+                nivel: 19,
+            },
+            Idioma::Ingles,
+        );
+        assert_eq!(bateria.titulo, "Headset battery below 20 %");
+        assert_eq!(bateria.detalle, "The G522 are at 19 %. Put them on charge.");
+        assert_eq!(
+            informe_de_importacion(&Ok(vec!["Llamadas".into()]), Idioma::Ingles).detalle,
+            "The profile Llamadas was imported."
+        );
+    }
+
+    #[test]
+    fn el_aviso_de_bateria_en_espanol_dice_lo_de_siempre() {
+        let bateria = aviso_de_bateria(
+            &Aviso {
+                umbral: 10,
+                nivel: 9,
+            },
+            Idioma::Espanol,
+        );
+        assert_eq!(
+            bateria.titulo,
+            "Batería de los auriculares por debajo del 10 %"
+        );
+        assert_eq!(bateria.detalle, "Los G522 están al 9 %. Ponlos a cargar.");
+    }
 
     fn monitor(falso: FakeRunner) -> Monitor<HeadsetControlEngine<FakeRunner>> {
         Monitor::new(HeadsetControlEngine::new(falso, Device::G522))
@@ -647,6 +720,16 @@ mod tests {
             "{eventos:?}"
         );
         assert_eq!(esperas, [ESPERA_CONECTADOS]);
+    }
+
+    #[test]
+    fn cambiar_el_idioma_lo_guarda_sin_llamar_a_headsetcontrol() {
+        let carpeta = Carpeta::nueva();
+        let mut m = monitor(FakeRunner::default()).con_almacen(carpeta.almacen());
+        assert_eq!(m.atender(Orden::CambiarIdioma(Idioma::Ingles)), None);
+        assert_eq!(m.ajustes().idioma(), Idioma::Ingles);
+        assert!(m.engine.runner().llamadas.borrow().is_empty());
+        assert_eq!(carpeta.almacen().cargar().idioma(), Idioma::Ingles);
     }
 
     #[test]
@@ -938,7 +1021,7 @@ mod tests {
 
     #[test]
     fn el_aviso_dice_que_ajustes_no_se_aplicaron() {
-        let luces = aviso_de_no_aplicados(&[Clave::Luces]);
+        let luces = aviso_de_no_aplicados(&[Clave::Luces], Idioma::Espanol);
         assert_eq!(luces.titulo, "Ajustes sin aplicar");
         assert_eq!(
             luces.detalle,
@@ -946,14 +1029,17 @@ mod tests {
              reconectar los auriculares."
         );
         assert_eq!(
-            aviso_de_no_aplicados(&[Clave::Sidetone]).detalle,
+            aviso_de_no_aplicados(&[Clave::Sidetone], Idioma::Espanol).detalle,
             "El sidetone no se aplicó. Queda pendiente y se volverá a aplicar al reconectar \
              los auriculares."
         );
         assert!(
-            aviso_de_no_aplicados(&[Clave::Ecualizador, Clave::Sidetone, Clave::Luces])
-                .detalle
-                .starts_with("El ecualizador, el sidetone y las luces no se aplicaron.")
+            aviso_de_no_aplicados(
+                &[Clave::Ecualizador, Clave::Sidetone, Clave::Luces],
+                Idioma::Espanol
+            )
+            .detalle
+            .starts_with("El ecualizador, el sidetone y las luces no se aplicaron.")
         );
     }
 
@@ -1213,24 +1299,28 @@ mod tests {
     #[test]
     fn el_informe_de_importar_dice_lo_que_paso() {
         assert_eq!(
-            informe_de_importacion(&Ok(vec!["Llamadas".into()])),
+            informe_de_importacion(&Ok(vec!["Llamadas".into()]), Idioma::Espanol),
             informe("Perfiles importados", "Se importó el perfil Llamadas.")
         );
         assert_eq!(
-            informe_de_importacion(&Ok(vec!["Cine".into(), "Juegos (2)".into()])),
+            informe_de_importacion(
+                &Ok(vec!["Cine".into(), "Juegos (2)".into()]),
+                Idioma::Espanol
+            ),
             informe(
                 "Perfiles importados",
                 "Se importaron 2 perfiles: Cine, Juegos (2)."
             )
         );
         assert_eq!(
-            informe_de_importacion(&Ok(vec![])),
+            informe_de_importacion(&Ok(vec![]), Idioma::Espanol),
             informe(
                 "No se importó ningún perfil",
                 "El archivo no trae ningún perfil."
             )
         );
-        let no_valido = informe_de_importacion(&Err(ErrorDeImportacion::NoEsValido));
+        let no_valido =
+            informe_de_importacion(&Err(ErrorDeImportacion::NoEsValido), Idioma::Espanol);
         assert_eq!(no_valido.titulo, "No se pudieron importar los perfiles");
         assert!(no_valido.detalle.contains("no es válido"), "{no_valido:?}");
     }
@@ -1239,14 +1329,14 @@ mod tests {
     fn el_informe_de_exportar_dice_donde_quedo() {
         let ruta = Path::new("/home/yo/perfiles-g522.json");
         assert_eq!(
-            informe_de_exportacion(ruta, &Ok(())),
+            informe_de_exportacion(ruta, &Ok(()), Idioma::Espanol),
             informe(
                 "Perfiles exportados",
                 "Se guardaron en /home/yo/perfiles-g522.json."
             )
         );
         let fallo = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
-        let informe = informe_de_exportacion(ruta, &Err(fallo));
+        let informe = informe_de_exportacion(ruta, &Err(fallo), Idioma::Espanol);
         assert_eq!(informe.titulo, "No se pudieron exportar los perfiles");
     }
 

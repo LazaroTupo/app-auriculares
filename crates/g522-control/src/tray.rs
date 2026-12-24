@@ -2,6 +2,7 @@
 //! lo muestra a través de `xapp-sn-watcher`. US-04: el icono y su menú; US-05: la batería.
 
 use g522_core::battery::TrayView;
+use g522_core::textos::{Idioma, Texto};
 
 use crate::icon;
 
@@ -25,6 +26,8 @@ pub struct Bandeja {
     /// Los perfiles, en el orden en que se muestran, y el activo (FR-31).
     pub perfiles: Vec<String>,
     pub activo: Option<String>,
+    /// El idioma del menú y del texto de ayuda (FT-07).
+    pub idioma: Idioma,
 }
 
 impl Bandeja {
@@ -35,21 +38,23 @@ impl Bandeja {
             fuente: "Sans".into(),
             perfiles: Vec::new(),
             activo: None,
+            idioma: Idioma::default(),
         }
     }
 
     fn texto_de_bateria(&self) -> String {
+        let idioma = self.idioma;
         match self.vista {
-            None => "Sin lectura de batería".into(),
-            Some(TrayView { level: None, .. }) => "Auriculares desconectados".into(),
+            None => Texto::SinLectura.en(idioma).into(),
+            Some(TrayView { level: None, .. }) => Texto::AuricularesDesconectados.en(idioma).into(),
             Some(TrayView {
                 level: Some(nivel),
                 charging: true,
-            }) => format!("Batería: {nivel} % (cargando)"),
+            }) => Texto::BateriaCargando.con(idioma, &[&nivel.to_string()]),
             Some(TrayView {
                 level: Some(nivel),
                 charging: false,
-            }) => format!("Batería: {nivel} %"),
+            }) => Texto::Bateria.con(idioma, &[&nivel.to_string()]),
         }
     }
 }
@@ -123,19 +128,23 @@ impl ksni::Tray for Bandeja {
             );
             // Sin perfiles no hay nada que volver a aplicar (RULE-16).
             menu.push(opcion(
-                "Volver a aplicar el perfil",
+                Texto::VolverAAplicar.en(self.idioma),
                 "view-refresh",
                 Orden::Reaplicar,
             ));
             menu.push(ksni::MenuItem::Separator);
         }
         menu.push(opcion(
-            "Abrir G522 Control",
+            Texto::AbrirVentana.en(self.idioma),
             "preferences-system",
             Orden::AbrirVentana,
         ));
         menu.push(ksni::MenuItem::Separator);
-        menu.push(opcion("Salir", "application-exit", Orden::Salir));
+        menu.push(opcion(
+            Texto::Salir.en(self.idioma),
+            "application-exit",
+            Orden::Salir,
+        ));
         menu
     }
 }
@@ -243,6 +252,21 @@ mod tests {
         );
         activar(&mut bandeja, "Volver a aplicar el perfil");
         assert_eq!(rx.try_recv(), Ok(Orden::Reaplicar));
+    }
+
+    #[test]
+    fn en_ingles_el_menu_y_el_texto_de_ayuda_estan_en_ingles() {
+        let (mut bandeja, _rx) = con_perfiles();
+        bandeja.idioma = Idioma::Ingles;
+        bandeja.vista = Some(TrayView {
+            level: Some(47),
+            charging: true,
+        });
+        assert_eq!(
+            etiquetas(&bandeja),
+            ["Reapply the profile", "Open G522 Control", "Quit"]
+        );
+        assert_eq!(bandeja.texto_de_bateria(), "Battery: 47 % (charging)");
     }
 
     #[test]

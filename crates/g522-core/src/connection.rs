@@ -1,6 +1,7 @@
 //! US-03: saber si los G522 están conectados, apagados o sin receptor (FR-05, RULE-17).
 
 use crate::report::Report;
+use crate::textos::{Idioma, Texto};
 
 /// La batería tal como la informan los auriculares conectados.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -70,18 +71,18 @@ pub enum EstadoDeLosAuriculares {
 
 impl EstadoDeLosAuriculares {
     /// El texto del subtítulo: "Conectados · 47 %", "Apagados" o "Sin receptor".
-    pub fn texto(self) -> String {
+    pub fn texto(self, idioma: Idioma) -> String {
         match self {
             Self::Conectados {
                 nivel,
                 cargando: false,
-            } => format!("Conectados · {nivel} %"),
+            } => Texto::Conectados.con(idioma, &[&nivel.to_string()]),
             Self::Conectados {
                 nivel,
                 cargando: true,
-            } => format!("Conectados · {nivel} % · cargando"),
-            Self::Apagados => "Apagados".into(),
-            Self::SinReceptor => "Sin receptor".into(),
+            } => Texto::ConectadosCargando.con(idioma, &[&nivel.to_string()]),
+            Self::Apagados => Texto::Apagados.en(idioma).into(),
+            Self::SinReceptor => Texto::SinReceptor.en(idioma).into(),
         }
     }
 }
@@ -92,15 +93,47 @@ mod tests {
     use crate::engine::tests::muestra;
 
     #[test]
+    fn el_estado_de_los_auriculares_se_lee_en_ingles() {
+        let conectados = EstadoDeLosAuriculares::Conectados {
+            nivel: 47,
+            cargando: true,
+        };
+        assert_eq!(
+            conectados.texto(Idioma::Ingles),
+            "Connected · 47 % · charging"
+        );
+        assert_eq!(
+            EstadoDeLosAuriculares::Apagados.texto(Idioma::Ingles),
+            "Off"
+        );
+        assert_eq!(
+            EstadoDeLosAuriculares::SinReceptor.texto(Idioma::Ingles),
+            "No receiver"
+        );
+    }
+
+    #[test]
     fn el_estado_de_los_auriculares_se_lee_en_el_subtitulo() {
         let conectados = |cargando| EstadoDeLosAuriculares::Conectados {
             nivel: 47,
             cargando,
         };
-        assert_eq!(conectados(false).texto(), "Conectados · 47 %");
-        assert_eq!(conectados(true).texto(), "Conectados · 47 % · cargando");
-        assert_eq!(EstadoDeLosAuriculares::Apagados.texto(), "Apagados");
-        assert_eq!(EstadoDeLosAuriculares::SinReceptor.texto(), "Sin receptor");
+        assert_eq!(
+            conectados(false).texto(Idioma::Espanol),
+            "Conectados · 47 %"
+        );
+        assert_eq!(
+            conectados(true).texto(Idioma::Espanol),
+            "Conectados · 47 % · cargando"
+        );
+        assert_eq!(
+            EstadoDeLosAuriculares::Apagados.texto(Idioma::Espanol),
+            "Apagados"
+        );
+        assert_eq!(
+            EstadoDeLosAuriculares::SinReceptor.texto(Idioma::Espanol),
+            "Sin receptor"
+        );
     }
 
     fn conexion(nombre: &str) -> Connection {

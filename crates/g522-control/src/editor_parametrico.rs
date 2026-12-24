@@ -11,8 +11,11 @@ use g522_core::parametrico::{
     FRECUENCIA_MAX, FRECUENCIA_MIN, Filtro, Parametrico, Q_MAX, Q_MIN, con_filtro, desde_bandas,
     respuesta_db,
 };
+use g522_core::textos::Texto;
 use gtk::prelude::*;
 use gtk::{cairo, gdk, glib};
+
+use crate::idioma::{self, t};
 
 /// Márgenes de la zona de la curva dentro de la gráfica: izquierda, derecha, arriba y abajo.
 const MARGEN: (f64, f64, f64, f64) = (34.0, 12.0, 10.0, 20.0);
@@ -149,9 +152,9 @@ impl EditorParametrico {
         let grafica = gtk::DrawingArea::new();
         grafica.set_content_height(190);
         grafica.set_hexpand(true);
-        grafica.update_property(&[gtk::accessible::Property::Label(
-            "Curva del ecualizador paramétrico. Los filtros se ajustan también con los campos de debajo",
-        )]);
+        grafica.update_property(&[gtk::accessible::Property::Label(t(
+            Texto::CurvaDelParametrico,
+        ))]);
         let e = estado.clone();
         grafica.set_draw_func(move |area, cr, ancho, alto| {
             dibujar(area, cr, f64::from(ancho), f64::from(alto), &e);
@@ -166,19 +169,19 @@ impl EditorParametrico {
                 f64::from(FRECUENCIA_MAX),
                 1.0,
                 0,
-                "Frecuencia del filtro en Hz",
+                t(Texto::FrecuenciaDelFiltro),
             ),
-            db: campo(-6.0, 6.0, 0.5, 1, "Ganancia del filtro en dB"),
+            db: campo(-6.0, 6.0, 0.5, 1, t(Texto::GananciaDelFiltro)),
             q: campo(
                 f64::from(Q_MIN),
                 f64::from(Q_MAX),
                 0.1,
                 1,
-                "Q del filtro (el ancho)",
+                t(Texto::QDelFiltro),
             ),
         };
         let fila = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        let etiqueta = gtk::Label::with_mnemonic("_Filtro");
+        let etiqueta = gtk::Label::with_mnemonic(t(Texto::Filtro));
         etiqueta.set_mnemonic_widget(Some(&campos.filtro));
         let hueco = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         hueco.set_width_request(10);
@@ -191,9 +194,7 @@ impl EditorParametrico {
         fila.append(&gtk::Label::new(Some("dB")));
         fila.append(&gtk::Label::new(Some("Q")));
         fila.append(&campos.q);
-        let nota = gtk::Label::new(Some(
-            "Arrastra un punto o escribe sus valores. Discontinua: el filtro elegido. Continua: todos juntos.",
-        ));
+        let nota = gtk::Label::new(Some(t(Texto::NotaDelEditor)));
         nota.add_css_class("dim-label");
         nota.set_xalign(0.0);
 
@@ -331,11 +332,24 @@ impl EditorParametrico {
     }
 }
 
+/// Un número escrito con coma o con punto decimal.
+fn leer_numero(texto: &str) -> Option<f64> {
+    texto.trim().replace(',', ".").parse().ok()
+}
+
 /// Un campo numérico con nombre accesible (NFR-16).
 fn campo(min: f64, max: f64, paso: f64, digitos: u32, nombre: &str) -> gtk::SpinButton {
     let campo = gtk::SpinButton::with_range(min, max, paso);
     campo.set_digits(digitos);
     campo.set_width_chars(5);
+    // Con la coma o el punto del idioma elegido, no del sistema (RULE-24), y se acepta escribir
+    // cualquiera de los dos.
+    let decimales = digitos as usize;
+    campo.connect_output(move |c| {
+        c.set_text(&idioma::actual().numero(c.value(), decimales));
+        glib::Propagation::Stop
+    });
+    campo.connect_input(|c| Some(leer_numero(&c.text()).ok_or(())));
     campo.update_property(&[gtk::accessible::Property::Label(nombre)]);
     campo
 }

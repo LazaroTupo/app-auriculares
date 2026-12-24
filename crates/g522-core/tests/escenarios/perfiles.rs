@@ -7,6 +7,7 @@ use g522_core::ajustes::ErrorDePerfil;
 use g522_core::almacen::ErrorDeImportacion;
 use g522_core::monitor::informe_de_importacion;
 use g522_core::settings::{Setting, preset_por_nombre};
+use g522_core::textos::Idioma;
 
 use crate::ajustes::{elegir, opciones_esperadas, respuesta_con_exito};
 use crate::{CarpetaTemporal, Mundo};
@@ -461,7 +462,7 @@ fn aviso_de_archivo_no_valido(m: &mut Mundo) {
         .clone()
         .expect("antes hay que importar");
     assert_eq!(resultado, Err(ErrorDeImportacion::NoEsValido));
-    let aviso = informe_de_importacion(&resultado);
+    let aviso = informe_de_importacion(&resultado, Idioma::Espanol);
     assert!(aviso.detalle.contains("no es válido"), "{aviso:?}");
 }
 

@@ -11,14 +11,17 @@ use g522_core::ajustes::{Ajustes, Estado};
 use g522_core::connection::EstadoDeLosAuriculares;
 use g522_core::ecualizador::{
     self, BANDAS, Opcion, con_banda, curva_de, es_parametrico, filtros_de, nombre_de_banda,
+    rotulo_de_banda, texto_de_ganancia,
 };
 use g522_core::monitor::{Informe, Orden};
 use g522_core::parametrico::Parametrico;
 use g522_core::settings::{Clave, Setting};
+use g522_core::textos::{Idioma, Texto};
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 
 use crate::editor_parametrico::EditorParametrico;
+use crate::idioma::{self, t, tc};
 
 /// Tras el último cambio de una banda con el teclado o la rueda, cuánto se espera antes de
 /// enviar la curva. Con el ratón se envía al soltar (RULE-06).
@@ -31,10 +34,9 @@ fn fila_elegida(elegida: Option<usize>) -> u32 {
         .unwrap_or(gtk::INVALID_LIST_POSITION)
 }
 
-/// Los dB de una banda como se muestran: "+3,5", "−1,0", "+0,0".
+/// Los dB de una banda como se muestran: "+3,5" en español y "+3.5" en inglés (RULE-24).
 fn texto_db(db: f32) -> String {
-    let signo = if db < 0.0 { "−" } else { "+" };
-    format!("{signo}{:.1}", db.abs()).replace('.', ",")
+    texto_de_ganancia(db, idioma::actual())
 }
 
 /// GTK escribe "(None)" en un desplegable sin nada elegido y no deja cambiarlo. Se busca su
@@ -58,12 +60,12 @@ fn texto_sin_eleccion(desplegable: &gtk::DropDown, texto: &str) {
 }
 
 /// Una entrada del menú de perfiles: su texto y lo que hace.
-type AccionDelMenu = (&'static str, fn(&Rc<Ventana>));
+type AccionDelMenu = (Texto, fn(&Rc<Ventana>));
 
 /// El diálogo de archivos para exportar o importar perfiles, que muestra los JSON.
 fn dialogo_de_perfiles(titulo: &str, aceptar: &str) -> gtk::FileDialog {
     let filtro = gtk::FileFilter::new();
-    filtro.set_name(Some("Perfiles de G522 Control (JSON)"));
+    filtro.set_name(Some(t(Texto::FiltroDePerfiles)));
     filtro.add_suffix("json");
     let filtros = gio::ListStore::new::<gtk::FileFilter>();
     filtros.append(&filtro);
@@ -111,7 +113,7 @@ fn pedir_nombre(
     error.set_xalign(0.0);
     let botones = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     botones.set_halign(gtk::Align::End);
-    let cancelar = gtk::Button::with_label("Cancelar");
+    let cancelar = gtk::Button::with_label(t(Texto::Cancelar));
     let confirmar = gtk::Button::with_label(boton);
     confirmar.add_css_class("suggested-action");
     botones.append(&cancelar);
@@ -289,9 +291,30 @@ impl Ventana {
         }
     }
 
-    /// El coordinador manda el estado nuevo de los ajustes.
+    /// El coordinador manda el estado nuevo de los ajustes. Si cambió el idioma, la ventana se
+    /// vuelve a construir en el idioma nuevo (FR-47).
     pub fn recibir(&self, ajustes: Ajustes) {
+        let nuevo = ajustes.idioma();
         *self.ajustes.borrow_mut() = ajustes;
+        if nuevo != idioma::actual() {
+            idioma::poner(nuevo);
+            if let Some(v) = self.yo.upgrade() {
+                // Fuera de la señal que lo pidió, que pertenece a los controles que se cambian.
+                glib::idle_add_local_once(move || v.reconstruir());
+                return;
+            }
+        }
+        self.pintar();
+    }
+
+    /// Vuelve a poner los controles en la misma ventana, en el idioma de ahora.
+    fn reconstruir(self: &Rc<Self>) {
+        let ventana = self.controles.borrow().as_ref().map(|c| c.ventana.clone());
+        if let Some(ventana) = ventana {
+            let controles = self.construir_en(ventana);
+            *self.controles.borrow_mut() = Some(controles);
+            self.pintar_estado();
+        }
         self.pintar();
     }
 
@@ -306,7 +329,7 @@ impl Ventana {
             self.controles.borrow().as_ref(),
             self.estado_auriculares.get(),
         ) {
-            c.subtitulo.set_label(&estado.texto());
+            c.subtitulo.set_label(&estado.texto(idioma::actual()));
         }
     }
 
@@ -334,7 +357,7 @@ impl Ventana {
         let ajustes = self.ajustes.borrow();
         let valor = ajustes.valor(Clave::Ecualizador);
         let (lista, elegida) = ecualizador::opciones(valor, ajustes.curvas());
-        let textos: Vec<String> = lista.iter().map(Opcion::texto).collect();
+        let textos: Vec<String> = lista.iter().map(|o| o.texto(idioma::actual())).collect();
         let textos: Vec<&str> = textos.iter().map(String::as_str).collect();
 
         c.pintando.set(true);
@@ -392,17 +415,17 @@ impl Ventana {
         c.menu_curva.set_sensitive(propia);
         *c.opciones.borrow_mut() = lista;
         c.estado_eq
-            .set_text(ajustes.estado(Clave::Ecualizador).texto());
+            .set_text(ajustes.estado(Clave::Ecualizador).texto(idioma::actual()));
         self.pintar_perfiles(c, &ajustes);
         c.estado_sidetone
-            .set_text(ajustes.estado(Clave::Sidetone).texto());
+            .set_text(ajustes.estado(Clave::Sidetone).texto(idioma::actual()));
         for (etiqueta, clave) in [
             (&c.estado_led, Clave::LedMicrofono),
             (&c.estado_apagado, Clave::ApagadoAutomatico),
             (&c.estado_luces, Clave::Luces),
             (&c.estado_voz, Clave::AvisosDeVoz),
         ] {
-            etiqueta.set_text(ajustes.estado(clave).texto());
+            etiqueta.set_text(ajustes.estado(clave).texto(idioma::actual()));
         }
     }
 
@@ -428,7 +451,7 @@ impl Ventana {
             }
             Some(Opcion::AMano | Opcion::AManoParametrico) | None => return,
         };
-        c.estado_eq.set_text("Aplicando…");
+        c.estado_eq.set_text(t(Texto::Aplicando));
         self.enviar(Orden::Aplicar(ajuste));
     }
 
@@ -455,7 +478,7 @@ impl Ventana {
         if parametrico {
             c.editor.mostrar(filtros_de(valor));
         } else if es_parametrico(valor) {
-            c.estado_eq.set_text("Aplicando…");
+            c.estado_eq.set_text(t(Texto::Aplicando));
         }
         self.enviar(Orden::CambiarVista(parametrico));
     }
@@ -484,7 +507,7 @@ impl Ventana {
         if self.ajustes.borrow().valor(Clave::Ecualizador) == Some(Setting::EqualizerCurve(curva)) {
             return;
         }
-        c.estado_eq.set_text("Aplicando…");
+        c.estado_eq.set_text(t(Texto::Aplicando));
         self.enviar(Orden::Aplicar(Setting::EqualizerCurve(curva)));
     }
 
@@ -503,7 +526,7 @@ impl Ventana {
                 return;
             }
         }
-        c.estado_sidetone.set_text("Aplicando…");
+        c.estado_sidetone.set_text(t(Texto::Aplicando));
         self.enviar(Orden::Aplicar(Setting::Sidetone(nivel)));
     }
 
@@ -517,7 +540,7 @@ impl Ventana {
                 return;
             }
         }
-        estado.set_text("Aplicando…");
+        estado.set_text(t(Texto::Aplicando));
         self.enviar(Orden::Aplicar(ajuste));
     }
 
@@ -590,7 +613,8 @@ impl Ventana {
     /// El menú de perfiles: el nombre del activo y la lista, con el activo marcado (FR-31).
     fn pintar_perfiles(&self, c: &Controles, ajustes: &Ajustes) {
         let activo = ajustes.perfil_activo();
-        c.menu_perfil.set_label(activo.unwrap_or("Sin perfil"));
+        c.menu_perfil
+            .set_label(activo.unwrap_or(t(Texto::SinPerfil)));
         while let Some(hijo) = c.lista_perfiles.first_child() {
             c.lista_perfiles.remove(&hijo);
         }
@@ -622,7 +646,7 @@ impl Ventana {
             if Some(nombre.as_str()) != activo {
                 let borrar = gtk::Button::from_icon_name("window-close-symbolic");
                 borrar.add_css_class("flat");
-                let texto = format!("Borrar «{nombre}»");
+                let texto = tc(Texto::BorrarElPerfil, &[&nombre]);
                 borrar.set_tooltip_text(Some(&texto));
                 borrar.update_property(&[gtk::accessible::Property::Label(&texto)]);
                 let debil = self.yo.clone();
@@ -647,9 +671,9 @@ impl Ventana {
         };
         let alerta = gtk::AlertDialog::builder()
             .modal(true)
-            .message(format!("¿Borrar el perfil «{nombre}»?"))
-            .detail("Sus ajustes se pierden. El perfil activo no cambia.")
-            .buttons(["Cancelar", "Borrar"])
+            .message(tc(Texto::PreguntaBorrarPerfil, &[&nombre]))
+            .detail(t(Texto::DetalleBorrarPerfil))
+            .buttons([t(Texto::Cancelar), t(Texto::Borrar)])
             .cancel_button(0)
             .default_button(0)
             .build();
@@ -668,7 +692,7 @@ impl Ventana {
         let Some(padre) = self.ventana_gtk() else {
             return;
         };
-        let dialogo = dialogo_de_perfiles("Exportar perfiles", "Exportar");
+        let dialogo = dialogo_de_perfiles(t(Texto::TituloExportarPerfiles), t(Texto::Exportar));
         dialogo.set_initial_name(Some("perfiles-g522.json"));
         let debil = Rc::downgrade(self);
         dialogo.save(Some(&padre), gio::Cancellable::NONE, move |elegido| {
@@ -686,7 +710,7 @@ impl Ventana {
             return;
         };
         let debil = Rc::downgrade(self);
-        dialogo_de_perfiles("Importar perfiles", "Importar").open(
+        dialogo_de_perfiles(t(Texto::TituloImportarPerfiles), t(Texto::Importar)).open(
             Some(&padre),
             gio::Cancellable::NONE,
             move |elegido| {
@@ -709,7 +733,7 @@ impl Ventana {
             .modal(true)
             .message(informe.titulo.as_str())
             .detail(informe.detalle.as_str())
-            .buttons(["Aceptar"])
+            .buttons([t(Texto::Aceptar)])
             .build()
             .show(Some(&padre));
     }
@@ -724,18 +748,18 @@ impl Ventana {
         let (de, para_validar) = (actual.clone(), actual.clone());
         pedir_nombre(
             &padre,
-            "Renombrar perfil",
-            &format!("Nuevo nombre para el perfil «{actual}»."),
+            t(Texto::TituloRenombrarPerfil),
+            &tc(Texto::NuevoNombreDelPerfil, &[&actual]),
             &actual,
-            "Renombrar",
+            t(Texto::Renombrar),
             move |nombre| {
                 let Some(v) = validar.upgrade() else {
-                    return Err("La ventana ya no existe.".into());
+                    return Err(t(Texto::VentanaCerrada).into());
                 };
                 let ajustes = v.ajustes.borrow();
                 ajustes
                     .validar_nombre_de_perfil(nombre, Some(&para_validar))
-                    .map_err(|e| e.to_string())
+                    .map_err(|e| e.texto(idioma::actual()).to_string())
             },
             move |a| {
                 if let Some(v) = aceptar.upgrade() {
@@ -752,18 +776,18 @@ impl Ventana {
         let (validar, aceptar) = (Rc::downgrade(self), Rc::downgrade(self));
         pedir_nombre(
             &padre,
-            "Guardar como perfil nuevo",
-            "Guarda los ajustes de ahora con un nombre. El perfil nuevo queda activo.",
+            t(Texto::TituloGuardarPerfil),
+            t(Texto::ExplicacionGuardarPerfil),
             "",
-            "Guardar",
+            t(Texto::Guardar),
             move |nombre| {
                 let Some(v) = validar.upgrade() else {
-                    return Err("La ventana ya no existe.".into());
+                    return Err(t(Texto::VentanaCerrada).into());
                 };
                 let ajustes = v.ajustes.borrow();
                 ajustes
                     .validar_nombre_de_perfil(nombre, None)
-                    .map_err(|e| e.to_string())
+                    .map_err(|e| e.texto(idioma::actual()).to_string())
             },
             move |nombre| {
                 if let Some(v) = aceptar.upgrade() {
@@ -776,7 +800,7 @@ impl Ventana {
     /// El menú de perfiles de la barra de título (`docs/ui/style-guide.md`).
     fn menu_de_perfiles(self: &Rc<Self>) -> (gtk::MenuButton, gtk::Box) {
         let caja = gtk::Box::new(gtk::Orientation::Vertical, 2);
-        let titulo = gtk::Label::new(Some("Perfiles"));
+        let titulo = gtk::Label::new(Some(t(Texto::Perfiles)));
         titulo.add_css_class("dim-label");
         titulo.set_xalign(0.0);
         caja.append(&titulo);
@@ -786,12 +810,12 @@ impl Ventana {
         let popover = gtk::Popover::new();
         let grupos: [[AccionDelMenu; 2]; 2] = [
             [
-                ("Guardar como perfil nuevo…", Ventana::guardar_perfil),
-                ("Renombrar perfil…", Ventana::renombrar_perfil),
+                (Texto::GuardarComoPerfilNuevoMenu, Ventana::guardar_perfil),
+                (Texto::RenombrarPerfilMenu, Ventana::renombrar_perfil),
             ],
             [
-                ("Exportar perfiles…", Ventana::exportar_perfiles),
-                ("Importar perfiles…", Ventana::importar_perfiles),
+                (Texto::ExportarPerfilesMenu, Ventana::exportar_perfiles),
+                (Texto::ImportarPerfilesMenu, Ventana::importar_perfiles),
             ],
         ];
         for (i, grupo) in grupos.into_iter().enumerate() {
@@ -799,7 +823,7 @@ impl Ventana {
                 caja.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
             }
             for (texto, accion) in grupo {
-                let boton = gtk::Button::with_label(texto);
+                let boton = gtk::Button::with_label(t(texto));
                 boton.add_css_class("flat");
                 if let Some(l) = boton.child().and_downcast::<gtk::Label>() {
                     l.set_xalign(0.0);
@@ -816,10 +840,10 @@ impl Ventana {
         }
         popover.set_child(Some(&caja));
         let menu = gtk::MenuButton::new();
-        menu.set_label("Sin perfil");
+        menu.set_label(t(Texto::SinPerfil));
         menu.set_popover(Some(&popover));
-        menu.set_tooltip_text(Some("Perfil activo"));
-        menu.update_property(&[gtk::accessible::Property::Label("Perfil activo")]);
+        menu.set_tooltip_text(Some(t(Texto::PerfilActivo)));
+        menu.update_property(&[gtk::accessible::Property::Label(t(Texto::PerfilActivo))]);
         (menu, lista)
     }
 
@@ -830,10 +854,10 @@ impl Ventana {
         let (validar, aceptar) = (Rc::downgrade(self), Rc::downgrade(self));
         pedir_nombre(
             &padre,
-            "Guardar curva",
-            "Guarda la curva actual del ecualizador con un nombre, para elegirla después.",
+            t(Texto::TituloGuardarCurva),
+            t(Texto::ExplicacionGuardarCurva),
             "",
-            "Guardar",
+            t(Texto::Guardar),
             move |nombre| validar_nombre(&validar, nombre, None),
             move |nombre| {
                 if let Some(v) = aceptar.upgrade() {
@@ -851,10 +875,10 @@ impl Ventana {
         let (de, para_validar) = (actual.clone(), actual.clone());
         pedir_nombre(
             &padre,
-            "Renombrar curva",
-            &format!("Nuevo nombre para la curva «{actual}»."),
+            t(Texto::TituloRenombrarCurva),
+            &tc(Texto::NuevoNombreDeLaCurva, &[&actual]),
             &actual,
-            "Renombrar",
+            t(Texto::Renombrar),
             move |nombre| validar_nombre(&validar, nombre, Some(&para_validar)),
             move |a| {
                 if let Some(v) = aceptar.upgrade() {
@@ -870,11 +894,9 @@ impl Ventana {
         };
         let alerta = gtk::AlertDialog::builder()
             .modal(true)
-            .message(format!("¿Borrar la curva «{nombre}»?"))
-            .detail(
-                "El sonido de los auriculares no cambia: la curva solo deja de estar en la lista.",
-            )
-            .buttons(["Cancelar", "Borrar"])
+            .message(tc(Texto::PreguntaBorrarCurva, &[&nombre]))
+            .detail(t(Texto::DetalleBorrarCurva))
+            .buttons([t(Texto::Cancelar), t(Texto::Borrar)])
             .cancel_button(0)
             .default_button(0)
             .build();
@@ -895,7 +917,12 @@ impl Ventana {
             .default_width(720)
             .hide_on_close(true)
             .build();
+        self.construir_en(ventana)
+    }
 
+    /// Pone todos los controles en `ventana`, en el idioma de ahora. Al cambiar de idioma se
+    /// vuelve a llamar con la misma ventana, que se queda donde estaba (FR-47).
+    fn construir_en(self: &Rc<Self>, ventana: gtk::ApplicationWindow) -> Controles {
         let caja = gtk::Box::new(gtk::Orientation::Vertical, 12);
         caja.set_margin_top(14);
         caja.set_margin_bottom(18);
@@ -904,12 +931,12 @@ impl Ventana {
 
         // Cabecera: el título y el modo, 10 bandas o paramétrico (FR-43).
         let cabecera = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-        let titulo = titulo_de_seccion("Ecualizador");
+        let titulo = titulo_de_seccion(t(Texto::Ecualizador));
         titulo.set_hexpand(true);
         let modos = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         modos.add_css_class("linked");
-        let modo_bandas = gtk::ToggleButton::with_mnemonic("10 _bandas");
-        let modo_parametrico = gtk::ToggleButton::with_mnemonic("Pa_ramétrico");
+        let modo_bandas = gtk::ToggleButton::with_mnemonic(t(Texto::VistaBandas));
+        let modo_parametrico = gtk::ToggleButton::with_mnemonic(t(Texto::VistaParametrica));
         modo_parametrico.set_group(Some(&modo_bandas));
         modo_bandas.set_active(true);
         modos.append(&modo_bandas);
@@ -930,13 +957,13 @@ impl Ventana {
 
         // Preset o curva: etiqueta con atajo (Alt+P) que da nombre al desplegable (NFR-16).
         let fila = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        let etiqueta = gtk::Label::with_mnemonic("_Preset o curva");
+        let etiqueta = gtk::Label::with_mnemonic(t(Texto::PresetOCurva));
         etiqueta.set_xalign(0.0);
         etiqueta.set_hexpand(true);
         let eq = gtk::DropDown::from_strings(&[]);
-        texto_sin_eleccion(&eq, "Elige un preset");
+        texto_sin_eleccion(&eq, t(Texto::EligeUnPreset));
         etiqueta.set_mnemonic_widget(Some(&eq));
-        let guardar = gtk::Button::with_mnemonic("_Guardar curva…");
+        let guardar = gtk::Button::with_mnemonic(t(Texto::GuardarCurvaBoton));
         let menu_curva = self.menu_de_curva();
         let estado_eq = etiqueta_de_estado();
         fila.append(&etiqueta);
@@ -951,7 +978,7 @@ impl Ventana {
         columnas.set_homogeneous(true);
         let mut escalas = Vec::new();
         let mut valores = Vec::new();
-        for (i, rotulo) in BANDAS.iter().enumerate() {
+        for i in 0..BANDAS.len() {
             let columna = gtk::Box::new(gtk::Orientation::Vertical, 2);
             let valor = gtk::Label::new(Some(&texto_db(0.0)));
             valor.add_css_class("dim-label");
@@ -966,9 +993,9 @@ impl Ventana {
             escala.set_draw_value(false);
             escala.add_mark(0.0, gtk::PositionType::Right, None);
             escala.set_height_request(150);
-            escala.update_property(&[gtk::accessible::Property::Label(&format!(
-                "Banda de {}",
-                nombre_de_banda(i)
+            escala.update_property(&[gtk::accessible::Property::Label(&tc(
+                Texto::BandaDe,
+                &[&nombre_de_banda(i, idioma::actual())],
             ))]);
             self.vigilar(
                 &escala,
@@ -981,14 +1008,17 @@ impl Ventana {
             );
             columna.append(&valor);
             columna.append(&escala);
-            columna.append(&gtk::Label::new(Some(rotulo)));
+            columna.append(&gtk::Label::new(Some(&rotulo_de_banda(
+                i,
+                idioma::actual(),
+            ))));
             columnas.append(&columna);
             escalas.push(escala);
             valores.push(valor);
         }
         let pagina_bandas = gtk::Box::new(gtk::Orientation::Vertical, 6);
         pagina_bandas.append(&columnas);
-        let hz = gtk::Label::new(Some("Hz · de −6 a +6 dB"));
+        let hz = gtk::Label::new(Some(t(Texto::EjeDeBandas)));
         hz.add_css_class("dim-label");
         pagina_bandas.append(&hz);
 
@@ -1008,11 +1038,11 @@ impl Ventana {
         // Micrófono: el sidetone en los 10 niveles que guardan los auriculares (FR-18).
         caja.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
         let microfono = gtk::Label::new(None);
-        microfono.set_markup("<b>Micrófono</b>");
+        microfono.set_markup(&format!("<b>{}</b>", t(Texto::Microfono)));
         microfono.set_xalign(0.0);
         caja.append(&microfono);
         let fila_sidetone = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-        let etiqueta_sidetone = gtk::Label::with_mnemonic("_Sidetone (te oyes al hablar)");
+        let etiqueta_sidetone = gtk::Label::with_mnemonic(t(Texto::Sidetone));
         etiqueta_sidetone.set_xalign(0.0);
         etiqueta_sidetone.set_hexpand(true);
         let sidetone = escala_de_niveles(9);
@@ -1034,7 +1064,7 @@ impl Ventana {
         led.set_valign(gtk::Align::Center);
         let estado_led = etiqueta_de_estado();
         caja.append(&fila_de_ajuste(
-            "LED de silencio del _micrófono",
+            t(Texto::LedDeSilencio),
             &led,
             &led,
             &estado_led,
@@ -1042,7 +1072,7 @@ impl Ventana {
 
         // Energía, luces y voz.
         caja.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-        caja.append(&titulo_de_seccion("Energía, luces y voz"));
+        caja.append(&titulo_de_seccion(t(Texto::EnergiaLucesYVoz)));
 
         // Apagado automático de 0 a 90 minutos, 0 = nunca (FR-20). Se envía tras una pausa.
         let apagado = gtk::SpinButton::with_range(0.0, 90.0, 5.0);
@@ -1050,10 +1080,10 @@ impl Ventana {
         apagado.set_width_chars(4);
         let control_apagado = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         control_apagado.append(&apagado);
-        control_apagado.append(&gtk::Label::new(Some("min (0 = nunca)")));
+        control_apagado.append(&gtk::Label::new(Some(t(Texto::MinutosNunca))));
         let estado_apagado = etiqueta_de_estado();
         caja.append(&fila_de_ajuste(
-            "_Apagado automático",
+            t(Texto::ApagadoAutomatico),
             &control_apagado,
             &apagado,
             &estado_apagado,
@@ -1077,10 +1107,13 @@ impl Ventana {
         let luces = gtk::Switch::new();
         luces.set_valign(gtk::Align::Center);
         let estado_luces = etiqueta_de_estado();
-        caja.append(&fila_de_ajuste("_Luces", &luces, &luces, &estado_luces));
-        let nota_luces = gtk::Label::new(Some(
-            "Al encenderlas vuelve el aspecto por defecto de G HUB.",
+        caja.append(&fila_de_ajuste(
+            t(Texto::Luces),
+            &luces,
+            &luces,
+            &estado_luces,
         ));
+        let nota_luces = gtk::Label::new(Some(t(Texto::NotaDeLuces)));
         nota_luces.add_css_class("dim-label");
         nota_luces.set_xalign(0.0);
         caja.append(&nota_luces);
@@ -1089,7 +1122,41 @@ impl Ventana {
         let voz = gtk::Switch::new();
         voz.set_valign(gtk::Align::Center);
         let estado_voz = etiqueta_de_estado();
-        caja.append(&fila_de_ajuste("Avisos de _voz", &voz, &voz, &estado_voz));
+        caja.append(&fila_de_ajuste(
+            t(Texto::AvisosDeVoz),
+            &voz,
+            &voz,
+            &estado_voz,
+        ));
+
+        // Aplicación: el idioma de la interfaz, cada uno escrito en su lengua (FT-07).
+        caja.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        caja.append(&titulo_de_seccion(t(Texto::Aplicacion)));
+        let nombres: Vec<&str> = Idioma::TODOS.iter().map(|i| i.nombre()).collect();
+        let idioma_elegido = gtk::DropDown::from_strings(&nombres);
+        let posicion = Idioma::TODOS
+            .iter()
+            .position(|i| *i == idioma::actual())
+            .and_then(|i| u32::try_from(i).ok())
+            .unwrap_or(0);
+        idioma_elegido.set_selected(posicion);
+        let debil = Rc::downgrade(self);
+        idioma_elegido.connect_selected_notify(move |desplegable| {
+            let elegido = usize::try_from(desplegable.selected())
+                .ok()
+                .and_then(|i| Idioma::TODOS.get(i).copied());
+            if let (Some(v), Some(elegido)) = (debil.upgrade(), elegido)
+                && elegido != idioma::actual()
+            {
+                v.enviar(Orden::CambiarIdioma(elegido));
+            }
+        });
+        caja.append(&fila_de_ajuste(
+            t(Texto::IdiomaDeLaInterfaz),
+            &idioma_elegido,
+            &idioma_elegido,
+            &etiqueta_de_estado(),
+        ));
 
         for (interruptor, ajuste) in [
             (&luces, Setting::Lights as fn(bool) -> Setting),
@@ -1171,12 +1238,12 @@ impl Ventana {
         let popover = gtk::Popover::new();
         for (texto, accion) in [
             (
-                "Renombrar curva…",
+                Texto::RenombrarCurvaMenu,
                 Ventana::renombrar_curva as fn(&Rc<Ventana>),
             ),
-            ("Borrar curva", Ventana::borrar_curva),
+            (Texto::BorrarCurvaMenu, Ventana::borrar_curva),
         ] {
-            let boton = gtk::Button::with_label(texto);
+            let boton = gtk::Button::with_label(t(texto));
             boton.add_css_class("flat");
             if let Some(l) = boton.child().and_downcast::<gtk::Label>() {
                 l.set_xalign(0.0);
@@ -1194,10 +1261,8 @@ impl Ventana {
         let menu = gtk::MenuButton::new();
         menu.set_icon_name("view-more-symbolic");
         menu.set_popover(Some(&popover));
-        menu.set_tooltip_text(Some("Renombrar o borrar la curva propia"));
-        menu.update_property(&[gtk::accessible::Property::Label(
-            "Renombrar o borrar la curva propia",
-        )]);
+        menu.set_tooltip_text(Some(t(Texto::MenuDeLaCurva)));
+        menu.update_property(&[gtk::accessible::Property::Label(t(Texto::MenuDeLaCurva))]);
         menu.set_sensitive(false);
         menu
     }
@@ -1269,13 +1334,13 @@ fn validar_nombre(
     actual: Option<&str>,
 ) -> Result<String, String> {
     let Some(v) = ventana.upgrade() else {
-        return Err("La ventana ya no existe.".into());
+        return Err(t(Texto::VentanaCerrada).into());
     };
     let ajustes = v.ajustes.borrow();
     ajustes
         .curvas()
         .validar(nombre, actual)
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.texto(idioma::actual()).to_string())
 }
 
 #[cfg(test)]
@@ -1293,10 +1358,12 @@ mod tests {
     }
 
     #[test]
-    fn los_db_se_escriben_con_signo_y_coma_decimal() {
+    fn los_db_se_escriben_con_signo_y_la_coma_o_el_punto_del_idioma() {
+        idioma::poner(Idioma::Espanol);
         assert_eq!(texto_db(3.5), "+3,5");
-        assert_eq!(texto_db(-1.0), "−1,0");
-        assert_eq!(texto_db(0.0), "+0,0");
         assert_eq!(texto_db(-0.0), "+0,0");
+        idioma::poner(Idioma::Ingles);
+        assert_eq!(texto_db(-1.0), "−1.0");
+        idioma::poner(Idioma::Espanol);
     }
 }

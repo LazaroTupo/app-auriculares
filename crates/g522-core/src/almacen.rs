@@ -12,6 +12,7 @@ use crate::ajustes::{Ajustes, Estado, PerfilGuardado};
 use crate::ecualizador::{Curva, CurvaPropia};
 use crate::parametrico::{FRECUENCIA_MAX, FRECUENCIA_MIN, Filtro, Parametrico, Q_MAX, Q_MIN};
 use crate::settings::{Clave, Setting};
+use crate::textos::{Idioma, Texto};
 
 /// La versión del formato de los archivos.
 pub const VERSION: u32 = 1;
@@ -125,10 +126,12 @@ impl Almacen {
     /// que no se puede leer se aparta con la extensión `.dañado` y se empieza de cero.
     pub fn cargar(&self) -> Ajustes {
         let mut ajustes = Ajustes::default();
+        let guardado = leer::<ArchivoEstado>(&self.estado);
+        // El idioma vale aunque todavía no haya perfiles (FR-48).
+        ajustes.poner_idioma(guardado.as_ref().map(|e| e.idioma).unwrap_or_default());
         let Some(archivo) = leer::<ArchivoPerfiles>(&self.perfiles) else {
             return ajustes;
         };
-        let guardado = leer::<ArchivoEstado>(&self.estado);
         let vista_parametrica = guardado.as_ref().is_some_and(|e| e.vista_parametrica);
         let estados = guardado.map(|e| e.estados).unwrap_or_default();
         if let Some(perfil) = archivo.perfiles.get(&archivo.perfil_activo) {
@@ -187,6 +190,7 @@ impl Almacen {
                 version: VERSION,
                 estados,
                 vista_parametrica: ajustes.vista_parametrica(),
+                idioma: ajustes.idioma(),
             })?,
         )
     }
@@ -208,6 +212,16 @@ pub enum ErrorDeImportacion {
         "El archivo no es válido: está dañado o trae valores fuera de rango. No se ha añadido ni cambiado ningún perfil."
     )]
     NoEsValido,
+}
+
+impl ErrorDeImportacion {
+    /// Lo que se le dice al usuario, en su idioma.
+    pub fn texto(&self, idioma: Idioma) -> String {
+        match self {
+            Self::NoSeLee(motivo) => Texto::ArchivoNoSeLee.con(idioma, &[motivo]),
+            Self::NoEsValido => Texto::ArchivoNoValido.en(idioma).into(),
+        }
+    }
 }
 
 /// Lee los perfiles de un archivo exportado. Si está dañado o trae algún valor fuera de rango, se
@@ -257,7 +271,7 @@ fn archivo_de_perfiles(ajustes: &Ajustes) -> (ArchivoPerfiles, BTreeMap<Clave, E
             .collect();
         let activo = ajustes
             .perfil_activo()
-            .unwrap_or(PERFIL_INICIAL)
+            .unwrap_or(Texto::PerfilInicial.en(ajustes.idioma()))
             .to_string();
         let mut perfiles = BTreeMap::from([(activo.clone(), perfil)]);
         for (nombre, guardado) in ajustes.otros_perfiles() {
@@ -460,6 +474,9 @@ struct ArchivoEstado {
     /// La vista del ecualizador que eligió el usuario (RULE-19).
     #[serde(default)]
     vista_parametrica: bool,
+    /// El idioma de la interfaz (FR-48); sin él, español (RULE-22).
+    #[serde(default)]
+    idioma: Idioma,
 }
 
 #[cfg(test)]
@@ -467,6 +484,19 @@ pub(crate) mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     use super::*;
+
+    #[test]
+    fn el_error_de_importar_se_lee_en_los_dos_idiomas() {
+        assert_eq!(
+            ErrorDeImportacion::NoEsValido.texto(Idioma::Espanol),
+            ErrorDeImportacion::NoEsValido.to_string()
+        );
+        assert!(
+            ErrorDeImportacion::NoEsValido
+                .texto(Idioma::Ingles)
+                .starts_with("The file is not valid")
+        );
+    }
 
     /// Una carpeta temporal propia de cada prueba, que se borra al terminar.
     pub(crate) struct Carpeta(pub(crate) PathBuf);
@@ -692,6 +722,16 @@ pub(crate) mod tests {
             Some(vec![Setting::Sidetone(3)])
         );
         assert_eq!(cargados, ajustes);
+    }
+
+    #[test]
+    fn el_idioma_elegido_se_conserva_aunque_no_haya_perfiles() {
+        let carpeta = Carpeta::nueva();
+        let mut ajustes = Ajustes::default();
+        ajustes.poner_idioma(Idioma::Ingles);
+        carpeta.almacen().guardar(&ajustes).unwrap();
+        std::fs::remove_file(carpeta.0.join("config/perfiles.json")).unwrap();
+        assert_eq!(carpeta.almacen().cargar().idioma(), Idioma::Ingles);
     }
 
     #[test]

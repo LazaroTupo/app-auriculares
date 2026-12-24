@@ -13,3 +13,4 @@ pub mod monitor;
 pub mod parametrico;
 pub mod report;
 pub mod settings;
+pub mod textos;

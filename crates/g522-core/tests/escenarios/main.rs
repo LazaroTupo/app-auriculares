@@ -8,6 +8,7 @@ mod bateria;
 mod conexion;
 mod extraer;
 mod falso;
+mod idioma;
 mod parametrico;
 mod perfiles;
 mod reaplicacion;
@@ -38,7 +39,7 @@ use falso::FakeRunner;
 const CONSTRUIDAS: &[&str] = &[
     "US-01", "US-02", "US-03", "US-05", "US-06", "US-07", "US-08", "US-09", "US-10", "US-11",
     "US-12", "US-13", "US-14", "US-15", "US-16", "US-17", "US-18", "US-19", "US-20", "US-21",
-    "US-22",
+    "US-22", "US-23",
 ];
 
 /// Una carpeta temporal para lo que guarda un escenario, que se borra al terminar.
@@ -128,6 +129,8 @@ pub struct Mundo {
     pub encendidos: bool,
     /// Cada aviso de ajustes que no se aplicaron al volver a aplicar el perfil.
     pub no_aplicados: Vec<Vec<Clave>>,
+    /// La ganancia de una banda del ecualizador, para ver cómo se escribe.
+    pub ganancia: Option<f32>,
     /// Reloj simulado: un instante de partida y lo que ha avanzado desde entonces.
     inicio: Option<Instant>,
     transcurrido: Duration,

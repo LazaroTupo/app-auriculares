@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use crate::parametrico::{Filtro, Parametrico, desde_bandas};
 use crate::settings::{PRESETS, Setting};
+use crate::textos::{Idioma, Texto};
 
 /// Una curva: la ganancia en dB de cada una de las 10 bandas.
 pub type Curva = [f32; 10];
@@ -48,13 +49,28 @@ pub fn con_banda(mut curva: Curva, banda: usize, db: f32) -> Curva {
     curva
 }
 
-/// El nombre de una banda para el lector de pantalla: "20 Hz", "1 kHz", "2,5 kHz".
-pub fn nombre_de_banda(banda: usize) -> String {
+/// El rótulo de una banda bajo su escala: "2,5k" en español y "2.5k" en inglés (RULE-24).
+pub fn rotulo_de_banda(banda: usize, idioma: Idioma) -> String {
     let rotulo = BANDAS.get(banda).copied().unwrap_or("?");
+    match idioma {
+        Idioma::Espanol => rotulo.to_string(),
+        Idioma::Ingles => rotulo.replace(',', "."),
+    }
+}
+
+/// El nombre de una banda para el lector de pantalla: "20 Hz", "1 kHz", "2,5 kHz".
+pub fn nombre_de_banda(banda: usize, idioma: Idioma) -> String {
+    let rotulo = rotulo_de_banda(banda, idioma);
     match rotulo.strip_suffix('k') {
         Some(kilohercios) => format!("{kilohercios} kHz"),
         None => format!("{rotulo} Hz"),
     }
+}
+
+/// Una ganancia como se ve sobre su banda: "+3,5" en español y "+3.5" en inglés (RULE-24).
+pub fn texto_de_ganancia(db: f32, idioma: Idioma) -> String {
+    let signo = if db < 0.0 { "−" } else { "+" };
+    format!("{signo}{}", idioma.numero(f64::from(db.abs()), 1))
 }
 
 /// Si el valor del ecualizador es un ajuste paramétrico.
@@ -173,6 +189,17 @@ pub enum NombreInvalido {
     Repetido,
 }
 
+impl NombreInvalido {
+    /// Lo que se le dice al usuario, en su idioma.
+    pub fn texto(self, idioma: Idioma) -> &'static str {
+        match self {
+            Self::Vacio => Texto::EscribeUnNombre,
+            Self::Repetido => Texto::CurvaRepetida,
+        }
+        .en(idioma)
+    }
+}
+
 /// Una curva propia: de 10 bandas o paramétrica (FR-16).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum CurvaPropia {
@@ -283,15 +310,17 @@ impl Opcion {
 }
 
 impl Opcion {
-    pub fn texto(&self) -> String {
+    /// El texto en el desplegable. Los presets llevan su nombre de G HUB (RULE-23).
+    pub fn texto(&self, idioma: Idioma) -> String {
         match self {
-            Self::Preset(numero) => PRESETS
-                .get(usize::from(*numero))
-                .map_or_else(|| format!("Preset {numero}"), |nombre| nombre.to_string()),
-            Self::Propia(nombre) => format!("Curva propia: {nombre}"),
-            Self::PropiaParametrica(nombre) => format!("Curva propia: {nombre} (paramétrica)"),
-            Self::AMano => "Curva ajustada a mano (sin guardar)".into(),
-            Self::AManoParametrico => "Ajuste paramétrico a mano (sin guardar)".into(),
+            Self::Preset(numero) => PRESETS.get(usize::from(*numero)).map_or_else(
+                || Texto::PresetNumero.con(idioma, &[&numero.to_string()]),
+                |nombre| nombre.to_string(),
+            ),
+            Self::Propia(nombre) => Texto::CurvaPropia.con(idioma, &[nombre]),
+            Self::PropiaParametrica(nombre) => Texto::CurvaPropiaParametrica.con(idioma, &[nombre]),
+            Self::AMano => Texto::CurvaAMano.en(idioma).into(),
+            Self::AManoParametrico => Texto::ParametricoAMano.en(idioma).into(),
         }
     }
 }
@@ -338,6 +367,34 @@ pub fn opciones(valor: Option<Setting>, curvas: &Curvas) -> (Vec<Opcion>, Option
 mod tests {
     use super::*;
 
+    #[test]
+    fn las_bandas_y_las_ganancias_siguen_el_idioma() {
+        assert_eq!(rotulo_de_banda(6, Idioma::Espanol), "2,5k");
+        assert_eq!(rotulo_de_banda(6, Idioma::Ingles), "2.5k");
+        assert_eq!(nombre_de_banda(6, Idioma::Ingles), "2.5 kHz");
+        assert_eq!(texto_de_ganancia(3.5, Idioma::Espanol), "+3,5");
+        assert_eq!(texto_de_ganancia(3.5, Idioma::Ingles), "+3.5");
+        assert_eq!(texto_de_ganancia(-1.0, Idioma::Ingles), "−1.0");
+        assert_eq!(texto_de_ganancia(-0.0, Idioma::Espanol), "+0,0");
+    }
+
+    #[test]
+    fn las_opciones_y_los_nombres_de_curva_se_leen_en_ingles() {
+        assert_eq!(Opcion::Preset(3).texto(Idioma::Ingles), "Gaming - FPS");
+        assert_eq!(
+            Opcion::Propia("Cine".into()).texto(Idioma::Ingles),
+            "Custom curve: Cine"
+        );
+        assert_eq!(
+            Opcion::AMano.texto(Idioma::Ingles),
+            "Hand-tuned curve (not saved)"
+        );
+        assert_eq!(
+            NombreInvalido::Repetido.texto(Idioma::Ingles),
+            "There is already a curve with that name."
+        );
+    }
+
     const PLANA: Curva = [0.0; 10];
 
     #[test]
@@ -361,10 +418,10 @@ mod tests {
 
     #[test]
     fn cada_banda_tiene_un_nombre_legible() {
-        assert_eq!(nombre_de_banda(0), "20 Hz");
-        assert_eq!(nombre_de_banda(5), "1 kHz");
-        assert_eq!(nombre_de_banda(6), "2,5 kHz");
-        assert_eq!(nombre_de_banda(9), "20 kHz");
+        assert_eq!(nombre_de_banda(0, Idioma::Espanol), "20 Hz");
+        assert_eq!(nombre_de_banda(5, Idioma::Espanol), "1 kHz");
+        assert_eq!(nombre_de_banda(6, Idioma::Espanol), "2,5 kHz");
+        assert_eq!(nombre_de_banda(9, Idioma::Espanol), "20 kHz");
     }
 
     #[test]
@@ -513,7 +570,10 @@ mod tests {
         );
         assert_eq!(lista[5], Opcion::PropiaParametrica("Voz clara".into()));
         assert_eq!(elegida, Some(5));
-        assert_eq!(lista[5].texto(), "Curva propia: Voz clara (paramétrica)");
+        assert_eq!(
+            lista[5].texto(Idioma::Espanol),
+            "Curva propia: Voz clara (paramétrica)"
+        );
     }
 
     #[test]
@@ -525,15 +585,21 @@ mod tests {
         assert_eq!(lista.last(), Some(&Opcion::AManoParametrico));
         assert_eq!(elegida, Some(lista.len() - 1));
         assert_eq!(
-            Opcion::AManoParametrico.texto(),
+            Opcion::AManoParametrico.texto(Idioma::Espanol),
             "Ajuste paramétrico a mano (sin guardar)"
         );
     }
 
     #[test]
     fn cada_opcion_tiene_su_texto() {
-        assert_eq!(Opcion::Preset(3).texto(), "Gaming - FPS");
-        assert_eq!(Opcion::Propia("Cine".into()).texto(), "Curva propia: Cine");
-        assert_eq!(Opcion::AMano.texto(), "Curva ajustada a mano (sin guardar)");
+        assert_eq!(Opcion::Preset(3).texto(Idioma::Espanol), "Gaming - FPS");
+        assert_eq!(
+            Opcion::Propia("Cine".into()).texto(Idioma::Espanol),
+            "Curva propia: Cine"
+        );
+        assert_eq!(
+            Opcion::AMano.texto(Idioma::Espanol),
+            "Curva ajustada a mano (sin guardar)"
+        );
     }
 }
