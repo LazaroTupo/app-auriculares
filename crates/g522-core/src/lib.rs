@@ -6,6 +6,7 @@ pub mod ajustes;
 pub mod battery;
 pub mod compat;
 pub mod connection;
+pub mod ecualizador;
 pub mod engine;
 pub mod monitor;
 pub mod report;

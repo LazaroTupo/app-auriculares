@@ -8,8 +8,9 @@ use std::time::{Duration, Instant};
 use crate::ajustes::Ajustes;
 use crate::battery::{Aviso, Avisos, BatteryMonitor, TrayView};
 use crate::connection::Connection;
+use crate::ecualizador::{NombreInvalido, curva_de};
 use crate::engine::Engine;
-use crate::settings::Setting;
+use crate::settings::{Clave, Setting};
 
 /// Con los auriculares conectados se consulta cada 1,5 s, para notar el apagado en ≤ 3 s (NFR-03).
 pub const ESPERA_CONECTADOS: Duration = Duration::from_millis(1500);
@@ -35,6 +36,13 @@ impl Clock for SystemClock {
 pub enum Orden {
     /// Elegir un ajuste y enviarlo a los auriculares.
     Aplicar(Setting),
+    /// Guardar la curva actual del ecualizador como curva propia (FR-16).
+    GuardarCurva(String),
+    RenombrarCurva {
+        de: String,
+        a: String,
+    },
+    BorrarCurva(String),
 }
 
 /// De dónde llegan las órdenes mientras el coordinador espera a la siguiente consulta.
@@ -129,6 +137,38 @@ impl<E: Engine> Monitor<E> {
         &self.ajustes
     }
 
+    /// Guarda con `nombre` la curva que tiene ahora el ecualizador (FR-16). Si es un preset, se
+    /// guardan sus ganancias.
+    pub fn guardar_curva(&mut self, nombre: &str) -> Result<(), NombreInvalido> {
+        let curva = curva_de(self.ajustes.valor(Clave::Ecualizador));
+        self.ajustes.curvas_mut().guardar(nombre, curva)
+    }
+
+    pub fn renombrar_curva(&mut self, de: &str, a: &str) -> Result<(), NombreInvalido> {
+        self.ajustes.curvas_mut().renombrar(de, a)
+    }
+
+    pub fn borrar_curva(&mut self, nombre: &str) {
+        self.ajustes.curvas_mut().borrar(nombre);
+    }
+
+    /// Atiende una orden de la ventana. Los nombres ya llegan comprobados; si entretanto dejaron
+    /// de valer, la orden no hace nada.
+    fn atender(&mut self, orden: Orden) {
+        match orden {
+            Orden::Aplicar(ajuste) => {
+                self.aplicar(ajuste);
+            }
+            Orden::GuardarCurva(nombre) => {
+                let _ = self.guardar_curva(&nombre);
+            }
+            Orden::RenombrarCurva { de, a } => {
+                let _ = self.renombrar_curva(&de, &a);
+            }
+            Orden::BorrarCurva(nombre) => self.borrar_curva(&nombre),
+        }
+    }
+
     /// Consulta mientras `seguir` devuelva `true`, y llama a `al_suceder` con cada vista nueva del
     /// icono, cada aviso y cada cambio de los ajustes. Entre consulta y consulta atiende las
     /// órdenes de `buzon`; tras una orden vuelve a consultar enseguida.
@@ -147,8 +187,9 @@ impl<E: Engine> Monitor<E> {
             if let Some(aviso) = paso.aviso {
                 al_suceder(Evento::Aviso(aviso));
             }
-            if let Some(Orden::Aplicar(ajuste)) = buzon.esperar(paso.espera) {
-                al_suceder(Evento::Ajustes(self.aplicar(ajuste).clone()));
+            if let Some(orden) = buzon.esperar(paso.espera) {
+                self.atender(orden);
+                al_suceder(Evento::Ajustes(self.ajustes.clone()));
             }
         }
     }
@@ -306,6 +347,42 @@ mod tests {
             panic!("faltan los ajustes: {eventos:?}");
         };
         assert_eq!(ajustes.estado(Clave::Ecualizador), Estado::Aplicado);
+    }
+
+    #[test]
+    fn guardar_curva_guarda_la_curva_del_ecualizador() {
+        let mut m = monitor(FakeRunner::json(&muestra("g522-curva-aplicar")));
+        let curva = [3.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+        m.aplicar(Setting::EqualizerCurve(curva));
+        m.guardar_curva("Películas").unwrap();
+        assert_eq!(m.ajustes().curvas().curva("Películas"), Some(curva));
+    }
+
+    #[test]
+    fn guardar_curva_con_un_nombre_repetido_falla() {
+        let mut m = monitor(FakeRunner::default());
+        m.guardar_curva("Cine").unwrap();
+        assert_eq!(m.guardar_curva("Cine"), Err(NombreInvalido::Repetido));
+    }
+
+    #[test]
+    fn run_atiende_las_ordenes_de_las_curvas_propias() {
+        let falso = FakeRunner::json(&con_bateria_al(47));
+        let (eventos, _) = una_vuelta(falso, vec![Orden::GuardarCurva("Cine".into())]);
+        let Some(Evento::Ajustes(ajustes)) = eventos.last() else {
+            panic!("faltan los ajustes: {eventos:?}");
+        };
+        assert_eq!(ajustes.curvas().nombres(), ["Cine"]);
+    }
+
+    #[test]
+    fn renombrar_y_borrar_curvas() {
+        let mut m = monitor(FakeRunner::default());
+        m.guardar_curva("Cine").unwrap();
+        m.renombrar_curva("Cine", "Películas").unwrap();
+        assert_eq!(m.ajustes().curvas().nombres(), ["Películas"]);
+        m.borrar_curva("Películas");
+        assert!(m.ajustes().curvas().nombres().is_empty());
     }
 
     #[test]

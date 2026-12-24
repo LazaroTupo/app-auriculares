@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::ecualizador::Curvas;
 use crate::engine::Outcome;
 use crate::settings::{Clave, Setting};
 
@@ -29,13 +30,22 @@ impl Estado {
     }
 }
 
-/// El valor elegido de cada ajuste y su estado.
+/// El valor elegido de cada ajuste y su estado, y las curvas propias del ecualizador.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Ajustes {
     valores: BTreeMap<Clave, (Setting, Estado)>,
+    curvas: Curvas,
 }
 
 impl Ajustes {
+    pub fn curvas(&self) -> &Curvas {
+        &self.curvas
+    }
+
+    pub fn curvas_mut(&mut self) -> &mut Curvas {
+        &mut self.curvas
+    }
+
     /// Elige un valor: queda pendiente hasta que headsetcontrol confirme que se aplicó.
     pub fn elegir(&mut self, ajuste: Setting) {
         self.valores

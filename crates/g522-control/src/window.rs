@@ -3,21 +3,32 @@
 //! así que nunca espera a headsetcontrol (NFR-04).
 
 use std::cell::{Cell, RefCell};
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 use std::sync::mpsc::Sender;
+use std::time::Duration;
 
 use g522_core::ajustes::Ajustes;
+use g522_core::ecualizador::{self, BANDAS, Opcion, con_banda, curva_de, nombre_de_banda};
 use g522_core::monitor::Orden;
-use g522_core::settings::{Clave, PRESETS, Setting};
+use g522_core::settings::{Clave, Setting};
 use gtk::prelude::*;
+use gtk::{gdk, gio, glib};
 
-/// Qué fila del desplegable de presets corresponde al valor del ecualizador. Sin un preset
-/// elegido (nada aplicado todavía, o una curva), no se marca ninguna.
-fn fila_del_preset(valor: Option<Setting>) -> u32 {
-    match valor {
-        Some(Setting::EqualizerPreset(numero)) => u32::from(numero),
-        _ => gtk::INVALID_LIST_POSITION,
-    }
+/// Tras el último cambio de una banda con el teclado o la rueda, cuánto se espera antes de
+/// enviar la curva. Con el ratón se envía al soltar (RULE-06).
+const PAUSA_TECLADO: Duration = Duration::from_millis(350);
+
+/// La fila del desplegable que corresponde a la opción elegida, o ninguna.
+fn fila_elegida(elegida: Option<usize>) -> u32 {
+    elegida
+        .and_then(|i| u32::try_from(i).ok())
+        .unwrap_or(gtk::INVALID_LIST_POSITION)
+}
+
+/// Los dB de una banda como se muestran: "+3,5", "−1,0", "+0,0".
+fn texto_db(db: f32) -> String {
+    let signo = if db < 0.0 { "−" } else { "+" };
+    format!("{signo}{:.1}", db.abs()).replace('.', ",")
 }
 
 /// GTK escribe "(None)" en un desplegable sin nada elegido y no deja cambiarlo. Se busca su
@@ -40,13 +51,82 @@ fn texto_sin_eleccion(desplegable: &gtk::DropDown, texto: &str) {
     }
 }
 
+/// Un diálogo que pide un nombre. `validar` devuelve el nombre limpio o el texto del error, que se
+/// muestra sin cerrar el diálogo.
+fn pedir_nombre(
+    padre: &gtk::Window,
+    titulo: &str,
+    explicacion: &str,
+    inicial: &str,
+    boton: &str,
+    validar: impl Fn(&str) -> Result<String, String> + 'static,
+    aceptar: impl Fn(String) + 'static,
+) {
+    let dialogo = gtk::Window::builder()
+        .title(titulo)
+        .modal(true)
+        .transient_for(padre)
+        .resizable(false)
+        .default_width(360)
+        .build();
+    let caja = gtk::Box::new(gtk::Orientation::Vertical, 10);
+    caja.set_margin_top(18);
+    caja.set_margin_bottom(18);
+    caja.set_margin_start(18);
+    caja.set_margin_end(18);
+    let texto = gtk::Label::new(Some(explicacion));
+    texto.set_wrap(true);
+    texto.set_xalign(0.0);
+    let campo = gtk::Entry::new();
+    campo.set_text(inicial);
+    campo.set_activates_default(true);
+    campo.update_property(&[gtk::accessible::Property::Label(titulo)]);
+    let error = gtk::Label::new(None);
+    error.add_css_class("error");
+    error.set_xalign(0.0);
+    let botones = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    botones.set_halign(gtk::Align::End);
+    let cancelar = gtk::Button::with_label("Cancelar");
+    let confirmar = gtk::Button::with_label(boton);
+    confirmar.add_css_class("suggested-action");
+    botones.append(&cancelar);
+    botones.append(&confirmar);
+    caja.append(&texto);
+    caja.append(&campo);
+    caja.append(&error);
+    caja.append(&botones);
+    dialogo.set_child(Some(&caja));
+    dialogo.set_default_widget(Some(&confirmar));
+
+    let d = dialogo.clone();
+    cancelar.connect_clicked(move |_| d.close());
+    let d = dialogo.clone();
+    confirmar.connect_clicked(move |_| match validar(&campo.text()) {
+        Ok(nombre) => {
+            aceptar(nombre);
+            d.close();
+        }
+        Err(e) => error.set_text(&e),
+    });
+    dialogo.present();
+}
+
 /// Los controles de la ventana, que existen desde que se abre por primera vez.
 struct Controles {
     ventana: gtk::ApplicationWindow,
-    preset: gtk::DropDown,
+    eq: gtk::DropDown,
+    /// Lo que ofrece cada fila del desplegable, en el mismo orden.
+    opciones: RefCell<Vec<Opcion>>,
     estado_eq: gtk::Label,
+    menu_curva: gtk::MenuButton,
+    escalas: Vec<gtk::Scale>,
+    valores: Vec<gtk::Label>,
     /// Mientras se pinta el estado que manda el coordinador, los cambios no son del usuario.
-    pintando: Rc<Cell<bool>>,
+    pintando: Cell<bool>,
+    /// Se está arrastrando una banda con el ratón: se enviará al soltar.
+    arrastrando: Cell<bool>,
+    /// El envío pendiente tras mover una banda con el teclado.
+    pausa: RefCell<Option<glib::SourceId>>,
 }
 
 /// La ventana y lo último que se sabe de los ajustes, para pintarla al abrirla.
@@ -66,9 +146,10 @@ impl Ventana {
     }
 
     /// Muestra la ventana, creándola la primera vez. Al cerrarla solo se oculta.
-    pub fn mostrar(&self, app: &gtk::Application) {
+    pub fn mostrar(self: &Rc<Self>, app: &gtk::Application) {
         if self.controles.borrow().is_none() {
-            *self.controles.borrow_mut() = Some(self.construir(app));
+            let controles = self.construir(app);
+            *self.controles.borrow_mut() = Some(controles);
             self.pintar();
         }
         if let Some(c) = self.controles.borrow().as_ref() {
@@ -82,28 +163,201 @@ impl Ventana {
         self.pintar();
     }
 
+    fn enviar(&self, orden: Orden) {
+        if self.ordenes.send(orden).is_err() {
+            eprintln!("El coordinador no está en marcha: no se puede aplicar el cambio.");
+        }
+    }
+
     fn pintar(&self) {
         let controles = self.controles.borrow();
         let Some(c) = controles.as_ref() else {
             return;
         };
         let ajustes = self.ajustes.borrow();
+        let valor = ajustes.valor(Clave::Ecualizador);
+        let (lista, elegida) = ecualizador::opciones(valor, ajustes.curvas());
+        let textos: Vec<String> = lista.iter().map(Opcion::texto).collect();
+        let textos: Vec<&str> = textos.iter().map(String::as_str).collect();
+
         c.pintando.set(true);
-        c.preset
-            .set_selected(fila_del_preset(ajustes.valor(Clave::Ecualizador)));
+        c.eq.set_model(Some(&gtk::StringList::new(&textos)));
+        c.eq.set_selected(fila_elegida(elegida));
+        // Si el usuario está moviendo una banda, no se le cambian las barras bajo el ratón.
+        if !c.arrastrando.get() && c.pausa.borrow().is_none() {
+            let curva = curva_de(valor);
+            for ((escala, etiqueta), db) in c.escalas.iter().zip(&c.valores).zip(curva) {
+                escala.set_value(f64::from(db));
+                etiqueta.set_text(&texto_db(db));
+            }
+        }
         c.pintando.set(false);
+
+        let propia = elegida
+            .and_then(|i| lista.get(i))
+            .is_some_and(|o| matches!(o, Opcion::Propia(_)));
+        c.menu_curva.set_sensitive(propia);
+        *c.opciones.borrow_mut() = lista;
         c.estado_eq
             .set_text(ajustes.estado(Clave::Ecualizador).texto());
     }
 
-    fn construir(&self, app: &gtk::Application) -> Controles {
+    /// El usuario eligió una fila del desplegable.
+    fn al_elegir(&self, fila: u32) {
+        let controles = self.controles.borrow();
+        let Some(c) = controles.as_ref() else {
+            return;
+        };
+        if c.pintando.get() {
+            return;
+        }
+        let opcion = usize::try_from(fila)
+            .ok()
+            .and_then(|i| c.opciones.borrow().get(i).cloned());
+        let ajuste = match opcion {
+            Some(Opcion::Preset(numero)) => Setting::EqualizerPreset(numero),
+            Some(Opcion::Propia(nombre)) => match self.ajustes.borrow().curvas().curva(&nombre) {
+                Some(curva) => Setting::EqualizerCurve(curva),
+                None => return,
+            },
+            Some(Opcion::AMano) | None => return,
+        };
+        c.estado_eq.set_text("Aplicando…");
+        self.enviar(Orden::Aplicar(ajuste));
+    }
+
+    /// Envía la curva de las 10 bandas, si cambió.
+    fn enviar_bandas(&self) {
+        let controles = self.controles.borrow();
+        let Some(c) = controles.as_ref() else {
+            return;
+        };
+        let curva = c
+            .escalas
+            .iter()
+            .enumerate()
+            .fold([0.0; 10], |curva, (i, escala)| {
+                con_banda(curva, i, escala.value() as f32)
+            });
+        if self.ajustes.borrow().valor(Clave::Ecualizador) == Some(Setting::EqualizerCurve(curva)) {
+            return;
+        }
+        c.estado_eq.set_text("Aplicando…");
+        self.enviar(Orden::Aplicar(Setting::EqualizerCurve(curva)));
+    }
+
+    /// Tras un cambio con el teclado o la rueda, envía la curva cuando se deja de tocar.
+    fn programar_envio(self: &Rc<Self>) {
+        let controles = self.controles.borrow();
+        let Some(c) = controles.as_ref() else {
+            return;
+        };
+        if let Some(anterior) = c.pausa.borrow_mut().take() {
+            anterior.remove();
+        }
+        let debil = Rc::downgrade(self);
+        let id = glib::timeout_add_local_once(PAUSA_TECLADO, move || {
+            let Some(v) = debil.upgrade() else {
+                return;
+            };
+            if let Some(c) = v.controles.borrow().as_ref() {
+                c.pausa.borrow_mut().take();
+            }
+            v.enviar_bandas();
+        });
+        *c.pausa.borrow_mut() = Some(id);
+    }
+
+    /// El nombre de la curva propia elegida en el desplegable, si lo es.
+    fn curva_elegida(&self) -> Option<String> {
+        let controles = self.controles.borrow();
+        let c = controles.as_ref()?;
+        let fila = usize::try_from(c.eq.selected()).ok()?;
+        match c.opciones.borrow().get(fila) {
+            Some(Opcion::Propia(nombre)) => Some(nombre.clone()),
+            _ => None,
+        }
+    }
+
+    fn ventana_gtk(&self) -> Option<gtk::Window> {
+        self.controles
+            .borrow()
+            .as_ref()
+            .map(|c| c.ventana.clone().upcast())
+    }
+
+    fn guardar_curva(self: &Rc<Self>) {
+        let Some(padre) = self.ventana_gtk() else {
+            return;
+        };
+        let (validar, aceptar) = (Rc::downgrade(self), Rc::downgrade(self));
+        pedir_nombre(
+            &padre,
+            "Guardar curva",
+            "Guarda la curva actual del ecualizador con un nombre, para elegirla después.",
+            "",
+            "Guardar",
+            move |nombre| validar_nombre(&validar, nombre, None),
+            move |nombre| {
+                if let Some(v) = aceptar.upgrade() {
+                    v.enviar(Orden::GuardarCurva(nombre));
+                }
+            },
+        );
+    }
+
+    fn renombrar_curva(self: &Rc<Self>) {
+        let (Some(padre), Some(actual)) = (self.ventana_gtk(), self.curva_elegida()) else {
+            return;
+        };
+        let (validar, aceptar) = (Rc::downgrade(self), Rc::downgrade(self));
+        let (de, para_validar) = (actual.clone(), actual.clone());
+        pedir_nombre(
+            &padre,
+            "Renombrar curva",
+            &format!("Nuevo nombre para la curva «{actual}»."),
+            &actual,
+            "Renombrar",
+            move |nombre| validar_nombre(&validar, nombre, Some(&para_validar)),
+            move |a| {
+                if let Some(v) = aceptar.upgrade() {
+                    v.enviar(Orden::RenombrarCurva { de: de.clone(), a });
+                }
+            },
+        );
+    }
+
+    fn borrar_curva(self: &Rc<Self>) {
+        let (Some(padre), Some(nombre)) = (self.ventana_gtk(), self.curva_elegida()) else {
+            return;
+        };
+        let alerta = gtk::AlertDialog::builder()
+            .modal(true)
+            .message(format!("¿Borrar la curva «{nombre}»?"))
+            .detail(
+                "El sonido de los auriculares no cambia: la curva solo deja de estar en la lista.",
+            )
+            .buttons(["Cancelar", "Borrar"])
+            .cancel_button(0)
+            .default_button(0)
+            .build();
+        let debil = Rc::downgrade(self);
+        alerta.choose(Some(&padre), gio::Cancellable::NONE, move |respuesta| {
+            if respuesta == Ok(1)
+                && let Some(v) = debil.upgrade()
+            {
+                v.enviar(Orden::BorrarCurva(nombre));
+            }
+        });
+    }
+
+    fn construir(self: &Rc<Self>, app: &gtk::Application) -> Controles {
         let ventana = gtk::ApplicationWindow::builder()
             .application(app)
             .title("G522 Control")
             .default_width(720)
             .hide_on_close(true)
             .build();
-        let pintando = Rc::new(Cell::new(false));
 
         let caja = gtk::Box::new(gtk::Orientation::Vertical, 12);
         caja.set_margin_top(14);
@@ -116,52 +370,199 @@ impl Ventana {
         titulo.set_xalign(0.0);
         caja.append(&titulo);
 
-        // Preset: etiqueta con atajo (Alt+P) que da nombre accesible al desplegable (NFR-16).
+        // Preset o curva: etiqueta con atajo (Alt+P) que da nombre al desplegable (NFR-16).
         let fila = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         let etiqueta = gtk::Label::with_mnemonic("_Preset o curva");
         etiqueta.set_xalign(0.0);
         etiqueta.set_hexpand(true);
-        let preset = gtk::DropDown::from_strings(&PRESETS);
-        texto_sin_eleccion(&preset, "Elige un preset");
-        preset.set_selected(gtk::INVALID_LIST_POSITION);
-        etiqueta.set_mnemonic_widget(Some(&preset));
+        let eq = gtk::DropDown::from_strings(&[]);
+        texto_sin_eleccion(&eq, "Elige un preset");
+        etiqueta.set_mnemonic_widget(Some(&eq));
+        let guardar = gtk::Button::with_mnemonic("_Guardar curva…");
+        let menu_curva = self.menu_de_curva();
         let estado_eq = gtk::Label::new(None);
         estado_eq.add_css_class("dim-label");
         estado_eq.set_width_chars(12);
         estado_eq.set_xalign(1.0);
         fila.append(&etiqueta);
-        fila.append(&preset);
+        fila.append(&eq);
+        fila.append(&guardar);
+        fila.append(&menu_curva);
         fila.append(&estado_eq);
         caja.append(&fila);
 
-        // Elegir un preset lo envía al coordinador; el estado llega de vuelta con `recibir`.
-        let ordenes = self.ordenes.clone();
-        let (pintando_c, estado_c) = (pintando.clone(), estado_eq.clone());
-        preset.connect_selected_notify(move |desplegable| {
-            let fila = desplegable.selected();
-            if pintando_c.get() || fila == gtk::INVALID_LIST_POSITION {
-                return;
+        // Las 10 bandas, de −6 a +6 dB en pasos de 0,5 (FR-15).
+        let columnas = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+        columnas.set_homogeneous(true);
+        let mut escalas = Vec::new();
+        let mut valores = Vec::new();
+        for (i, rotulo) in BANDAS.iter().enumerate() {
+            let columna = gtk::Box::new(gtk::Orientation::Vertical, 2);
+            let valor = gtk::Label::new(Some(&texto_db(0.0)));
+            valor.add_css_class("dim-label");
+            let escala = gtk::Scale::with_range(
+                gtk::Orientation::Vertical,
+                f64::from(ecualizador::MIN_DB),
+                f64::from(ecualizador::MAX_DB),
+                f64::from(ecualizador::PASO_DB),
+            );
+            escala.set_inverted(true);
+            escala.set_increments(f64::from(ecualizador::PASO_DB), 1.0);
+            escala.set_draw_value(false);
+            escala.add_mark(0.0, gtk::PositionType::Right, None);
+            escala.set_height_request(150);
+            escala.update_property(&[gtk::accessible::Property::Label(&format!(
+                "Banda de {}",
+                nombre_de_banda(i)
+            ))]);
+            self.vigilar_banda(&escala, i);
+            columna.append(&valor);
+            columna.append(&escala);
+            columna.append(&gtk::Label::new(Some(rotulo)));
+            columnas.append(&columna);
+            escalas.push(escala);
+            valores.push(valor);
+        }
+        caja.append(&columnas);
+        let hz = gtk::Label::new(Some("Hz · de −6 a +6 dB"));
+        hz.add_css_class("dim-label");
+        caja.append(&hz);
+
+        let debil = Rc::downgrade(self);
+        eq.connect_selected_notify(move |desplegable| {
+            if let Some(v) = debil.upgrade() {
+                v.al_elegir(desplegable.selected());
             }
-            let Ok(numero) = u8::try_from(fila) else {
-                return;
-            };
-            estado_c.set_text("Aplicando…");
-            if ordenes
-                .send(Orden::Aplicar(Setting::EqualizerPreset(numero)))
-                .is_err()
-            {
-                eprintln!("El coordinador no está en marcha: no se puede aplicar el preset.");
+        });
+        let debil = Rc::downgrade(self);
+        guardar.connect_clicked(move |_| {
+            if let Some(v) = debil.upgrade() {
+                v.guardar_curva();
             }
         });
 
         ventana.set_child(Some(&caja));
         Controles {
             ventana,
-            preset,
+            eq,
+            opciones: RefCell::default(),
             estado_eq,
-            pintando,
+            menu_curva,
+            escalas,
+            valores,
+            pintando: Cell::new(false),
+            arrastrando: Cell::new(false),
+            pausa: RefCell::default(),
         }
     }
+
+    /// El menú para renombrar o borrar la curva propia elegida, con el icono del tema.
+    fn menu_de_curva(self: &Rc<Self>) -> gtk::MenuButton {
+        let caja = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        let popover = gtk::Popover::new();
+        for (texto, accion) in [
+            (
+                "Renombrar curva…",
+                Ventana::renombrar_curva as fn(&Rc<Ventana>),
+            ),
+            ("Borrar curva", Ventana::borrar_curva),
+        ] {
+            let boton = gtk::Button::with_label(texto);
+            boton.add_css_class("flat");
+            if let Some(l) = boton.child().and_downcast::<gtk::Label>() {
+                l.set_xalign(0.0);
+            }
+            let (debil, p) = (Rc::downgrade(self), popover.clone());
+            boton.connect_clicked(move |_| {
+                p.popdown();
+                if let Some(v) = debil.upgrade() {
+                    accion(&v);
+                }
+            });
+            caja.append(&boton);
+        }
+        popover.set_child(Some(&caja));
+        let menu = gtk::MenuButton::new();
+        menu.set_icon_name("view-more-symbolic");
+        menu.set_popover(Some(&popover));
+        menu.set_tooltip_text(Some("Renombrar o borrar la curva propia"));
+        menu.update_property(&[gtk::accessible::Property::Label(
+            "Renombrar o borrar la curva propia",
+        )]);
+        menu.set_sensitive(false);
+        menu
+    }
+
+    /// Mueve el valor de una banda y decide cuándo enviarla: al soltar el ratón, o tras una pausa
+    /// con el teclado o la rueda (RULE-06).
+    fn vigilar_banda(self: &Rc<Self>, escala: &gtk::Scale, banda: usize) {
+        let debil = Rc::downgrade(self);
+        escala.connect_value_changed(move |escala| {
+            let Some(v) = debil.upgrade() else {
+                return;
+            };
+            let arrastrando = {
+                let controles = v.controles.borrow();
+                let Some(c) = controles.as_ref() else {
+                    return;
+                };
+                if c.pintando.get() {
+                    return;
+                }
+                let db = con_banda([0.0; 10], banda, escala.value() as f32)[banda];
+                c.valores[banda].set_text(&texto_db(db));
+                c.arrastrando.get()
+            };
+            if !arrastrando {
+                v.programar_envio();
+            }
+        });
+
+        let raton = gtk::EventControllerLegacy::new();
+        raton.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let debil: Weak<Ventana> = Rc::downgrade(self);
+        raton.connect_event(move |_, evento| {
+            if let Some(v) = debil.upgrade() {
+                match evento.event_type() {
+                    gdk::EventType::ButtonPress | gdk::EventType::TouchBegin => {
+                        if let Some(c) = v.controles.borrow().as_ref() {
+                            c.arrastrando.set(true);
+                            if let Some(pausa) = c.pausa.borrow_mut().take() {
+                                pausa.remove();
+                            }
+                        }
+                    }
+                    gdk::EventType::ButtonRelease
+                    | gdk::EventType::TouchEnd
+                    | gdk::EventType::TouchCancel => {
+                        if let Some(c) = v.controles.borrow().as_ref() {
+                            c.arrastrando.set(false);
+                        }
+                        v.enviar_bandas();
+                    }
+                    _ => {}
+                }
+            }
+            glib::Propagation::Proceed
+        });
+        escala.add_controller(raton);
+    }
+}
+
+/// Comprueba un nombre de curva con las curvas que conoce la ventana.
+fn validar_nombre(
+    ventana: &Weak<Ventana>,
+    nombre: &str,
+    actual: Option<&str>,
+) -> Result<String, String> {
+    let Some(v) = ventana.upgrade() else {
+        return Err("La ventana ya no existe.".into());
+    };
+    let ajustes = v.ajustes.borrow();
+    ajustes
+        .curvas()
+        .validar(nombre, actual)
+        .map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
@@ -169,16 +570,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn un_preset_elegido_marca_su_fila() {
-        assert_eq!(fila_del_preset(Some(Setting::EqualizerPreset(3))), 3);
+    fn se_marca_la_fila_de_la_opcion_elegida() {
+        assert_eq!(fila_elegida(Some(3)), 3);
     }
 
     #[test]
-    fn sin_preset_no_se_marca_ninguna_fila() {
-        assert_eq!(fila_del_preset(None), gtk::INVALID_LIST_POSITION);
-        assert_eq!(
-            fila_del_preset(Some(Setting::EqualizerCurve([0.0; 10]))),
-            gtk::INVALID_LIST_POSITION
-        );
+    fn sin_opcion_elegida_no_se_marca_ninguna_fila() {
+        assert_eq!(fila_elegida(None), gtk::INVALID_LIST_POSITION);
+    }
+
+    #[test]
+    fn los_db_se_escriben_con_signo_y_coma_decimal() {
+        assert_eq!(texto_db(3.5), "+3,5");
+        assert_eq!(texto_db(-1.0), "−1,0");
+        assert_eq!(texto_db(0.0), "+0,0");
+        assert_eq!(texto_db(-0.0), "+0,0");
     }
 }

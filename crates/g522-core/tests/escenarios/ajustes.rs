@@ -2,6 +2,7 @@
 
 use cucumber::{given, then, when};
 use g522_core::ajustes::Estado;
+use g522_core::ecualizador::{con_banda, curva_de};
 use g522_core::settings::{Clave, Setting, preset_por_nombre};
 
 use crate::Mundo;
@@ -43,4 +44,110 @@ fn ecualizador_aplicado(m: &mut Mundo, nombre: String) {
         Some(Setting::EqualizerPreset(preset))
     );
     assert_eq!(ajustes.estado(Clave::Ecualizador), Estado::Aplicado);
+}
+
+// US-09 · Ajustar la curva y guardar curvas propias
+
+/// "+3" o "-1,5" → dB.
+fn db(texto: &str) -> f32 {
+    texto
+        .replace(',', ".")
+        .trim_start_matches('+')
+        .parse()
+        .expect("un número de dB")
+}
+
+#[when(regex = r"^subo la banda (\d+) a ([+-]?[\d,]+) dB y suelto el control$")]
+fn subo_la_banda(m: &mut Mundo, banda: usize, valor: String) {
+    // Lo que responden los G522 reales al recibir una curva.
+    m.falso.responder_json(&muestra("g522-curva-aplicar"), true);
+    let actual = m.coordinador().ajustes().valor(Clave::Ecualizador);
+    let curva = con_banda(curva_de(actual), banda - 1, db(&valor));
+    m.aplicar(Setting::EqualizerCurve(curva));
+}
+
+#[then(regex = r"^headsetcontrol recibe la curva con ([+-]?[\d,]+) en la primera banda$")]
+fn recibe_la_curva(m: &mut Mundo, valor: String) {
+    let llamadas = m.falso.llamadas();
+    let ultima = llamadas.last().expect("headsetcontrol no recibió nada");
+    let posicion = ultima
+        .iter()
+        .position(|a| a == "-e")
+        .expect("headsetcontrol no recibió una curva");
+    let primera: f32 = ultima[posicion + 1]
+        .split(',')
+        .next()
+        .and_then(|v| v.parse().ok())
+        .expect("la curva empieza por un número");
+    assert_eq!(primera, db(&valor), "{ultima:?}");
+}
+
+#[then("la curva se muestra aplicada")]
+fn curva_aplicada(m: &mut Mundo) {
+    let ajustes = m.coordinador().ajustes();
+    assert!(matches!(
+        ajustes.valor(Clave::Ecualizador),
+        Some(Setting::EqualizerCurve(_))
+    ));
+    assert_eq!(ajustes.estado(Clave::Ecualizador), Estado::Aplicado);
+}
+
+#[given("la ventana de ajustes está abierta")]
+fn ventana_abierta(_m: &mut Mundo) {}
+
+#[when(regex = r"^intento llevar una banda por encima de ([+-]?[\d,]+) dB$")]
+fn intento_pasar_del_limite(m: &mut Mundo, limite: String) {
+    let actual = m.coordinador().ajustes().valor(Clave::Ecualizador);
+    m.curva_editada = Some(con_banda(curva_de(actual), 0, db(&limite) + 1.0));
+}
+
+#[then(regex = r"^la banda se queda en ([+-]?[\d,]+) dB$")]
+fn la_banda_se_queda(m: &mut Mundo, valor: String) {
+    let curva = m.curva_editada.expect("antes hay que mover una banda");
+    assert_eq!(curva[0], db(&valor));
+}
+
+#[given("he ajustado una curva a mano")]
+fn ajustada_a_mano(m: &mut Mundo) {
+    m.falso.responder_json(&muestra("g522-curva-aplicar"), true);
+    m.aplicar(Setting::EqualizerCurve(con_banda([0.0; 10], 0, 3.0)));
+}
+
+#[when(regex = r"^la guardo con el nombre (.+)$")]
+fn la_guardo(m: &mut Mundo, nombre: String) {
+    m.coordinador()
+        .guardar_curva(&nombre)
+        .expect("el nombre es válido");
+    m.curva = Some(nombre);
+}
+
+#[then(regex = r"^(.+) aparece en la lista de curvas propias$")]
+fn aparece_en_la_lista(m: &mut Mundo, nombre: String) {
+    let ajustes = m.coordinador().ajustes();
+    assert!(
+        ajustes.curvas().nombres().contains(&nombre.as_str()),
+        "{:?}",
+        ajustes.curvas().nombres()
+    );
+}
+
+#[given(regex = r"^existe la curva propia (.+)$")]
+fn existe_la_curva(m: &mut Mundo, nombre: String) {
+    m.coordinador()
+        .guardar_curva(&nombre)
+        .expect("el nombre es válido");
+    m.curva = Some(nombre);
+}
+
+#[when("la borro")]
+fn la_borro(m: &mut Mundo) {
+    let nombre = m.curva.clone().expect("antes hay que nombrar una curva");
+    m.coordinador().borrar_curva(&nombre);
+}
+
+#[then("deja de aparecer en la lista de curvas propias")]
+fn deja_de_aparecer(m: &mut Mundo) {
+    let nombre = m.curva.clone().expect("antes hay que nombrar una curva");
+    let nombres = m.coordinador().ajustes().curvas().nombres().join(", ");
+    assert!(!nombres.split(", ").any(|n| n == nombre), "{nombres}");
 }

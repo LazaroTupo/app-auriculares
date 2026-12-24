@@ -65,7 +65,9 @@ La fuente es la del escritorio, que Cinnamon fija en la configuración de GTK (e
 - **Fila de ajuste:** la etiqueta a la izquierda, que ocupa el espacio libre; luego el control; y a la derecha una columna de estado de 12 caracteres, alineada a la derecha. Las escalas horizontales miden 200 px.
 - **Ecualizador:**
   - en la cabecera, el título y el selector de modo ("10 bandas" | "Paramétrico");
-  - debajo, la fila "Preset o curva" con su desplegable, "Guardar curva…" y el estado;
+  - debajo, la fila "Preset o curva" con su desplegable, "Guardar curva…", un botón de menú con el icono `view-more-symbolic` ("Renombrar curva…" y "Borrar curva", activo solo con una curva propia elegida) y el estado;
+  - el desplegable ofrece los 5 presets, las curvas propias ("Curva propia: nombre") y, solo mientras es la activa, "Curva ajustada a mano (sin guardar)". Sin nada aplicado dice "Elige un preset";
+  - los nombres se piden en un diálogo propio con el error debajo del campo ("Escribe un nombre.", "Ya hay una curva con ese nombre."); borrar pide confirmación;
   - después, el editor del modo elegido:
     - **10 bandas:** 10 escalas verticales de 150 px, con su valor encima y la frecuencia debajo.
     - **Paramétrico:** gráfica de 190 px de alto, de 20 Hz a 20 kHz en escala logarítmica y de −9 a +9 dB, con líneas en −6, −3, 0, +3 y +6. Debajo, la fila "Filtro [n] · frecuencia Hz · ganancia dB · Q", y una nota tenue: "Arrastra un punto o escribe sus valores. Discontinua: el filtro elegido. Continua: todos juntos."

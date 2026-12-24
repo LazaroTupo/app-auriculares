@@ -16,6 +16,7 @@ use cucumber::World as _;
 use g522_core::battery::{Aviso, TrayView};
 use g522_core::compat::Compatibility;
 use g522_core::connection::Connection;
+use g522_core::ecualizador::Curva;
 use g522_core::engine::{Device, HeadsetControlEngine, Outcome};
 use g522_core::monitor::Monitor;
 use g522_core::settings::Setting;
@@ -24,7 +25,7 @@ use falso::FakeRunner;
 
 /// Historias construidas: sus escenarios tienen que pasar. US-04 se comprueba a mano.
 const CONSTRUIDAS: &[&str] = &[
-    "US-01", "US-02", "US-03", "US-05", "US-06", "US-07", "US-08",
+    "US-01", "US-02", "US-03", "US-05", "US-06", "US-07", "US-08", "US-09",
 ];
 
 #[derive(Debug, Default, cucumber::World)]
@@ -40,6 +41,10 @@ pub struct Mundo {
     pub avisos: Vec<Aviso>,
     /// El último ajuste elegido en la ventana.
     pub elegido: Option<Setting>,
+    /// La curva tal como queda tras mover una banda, sin enviarla.
+    pub curva_editada: Option<Curva>,
+    /// La última curva propia nombrada en un paso.
+    pub curva: Option<String>,
     /// Reloj simulado: un instante de partida y lo que ha avanzado desde entonces.
     inicio: Option<Instant>,
     transcurrido: Duration,
