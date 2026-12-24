@@ -1,4 +1,4 @@
-<!-- status: draft -->
+<!-- status: approved 2026-12-24 · seal 447fe7c05a50 -->
 # Test results · app-auriculares
 
 Results only, not the requirements nor the strategy: every row cites by its ID what it checks, following `docs/test-strategy.md`. A feature counts as tested when every scenario of its user stories has a row with "pass".
