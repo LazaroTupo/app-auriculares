@@ -234,6 +234,8 @@ struct Controles {
 
 /// La ventana y lo último que se sabe de los ajustes, para pintarla al abrirla.
 pub struct Ventana {
+    /// La propia ventana, para los controles que se crean al pintar.
+    yo: Weak<Ventana>,
     ordenes: Sender<Orden>,
     ajustes: RefCell<Ajustes>,
     controles: RefCell<Option<Controles>>,
@@ -241,7 +243,8 @@ pub struct Ventana {
 
 impl Ventana {
     pub fn new(ordenes: Sender<Orden>) -> Rc<Self> {
-        Rc::new(Self {
+        Rc::new_cyclic(|yo| Self {
+            yo: yo.clone(),
             ordenes,
             ajustes: RefCell::default(),
             controles: RefCell::default(),
@@ -264,6 +267,11 @@ impl Ventana {
     pub fn recibir(&self, ajustes: Ajustes) {
         *self.ajustes.borrow_mut() = ajustes;
         self.pintar();
+    }
+
+    /// Activa un perfil elegido en el menú de la bandeja o en el de la ventana (FR-29).
+    pub fn activar_perfil(&self, nombre: &str) {
+        self.enviar(Orden::ActivarPerfil(nombre.to_string()));
     }
 
     fn enviar(&self, orden: Orden) {
@@ -545,8 +553,21 @@ impl Ventana {
             let opcion = gtk::CheckButton::with_label(&nombre);
             opcion.set_group(grupo.as_ref());
             opcion.set_active(Some(nombre.as_str()) == activo);
-            // Cambiar de perfil desde aquí llega con US-14.
-            opcion.set_sensitive(false);
+            // Elegir otro perfil lo activa y aplica sus ajustes (FR-29).
+            let debil = self.yo.clone();
+            opcion.connect_toggled(move |opcion| {
+                let Some(v) = debil.upgrade() else {
+                    return;
+                };
+                let ya_activo = v.ajustes.borrow().perfil_activo()
+                    == Some(opcion.label().unwrap_or_default().as_str());
+                if opcion.is_active() && !ya_activo {
+                    if let Some(c) = v.controles.borrow().as_ref() {
+                        c.menu_perfil.popdown();
+                    }
+                    v.activar_perfil(&opcion.label().unwrap_or_default());
+                }
+            });
             grupo.get_or_insert(opcion.clone());
             c.lista_perfiles.append(&opcion);
         }

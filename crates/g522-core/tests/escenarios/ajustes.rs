@@ -30,7 +30,7 @@ fn elijo_el_preset(m: &mut Mundo, nombre: String) {
 
 /// Las opciones de headsetcontrol que tiene que recibir cada ajuste, escritas aquí a mano para
 /// no comprobar `Setting::args` consigo mismo.
-fn opciones_esperadas(ajuste: Setting) -> Vec<String> {
+pub(crate) fn opciones_esperadas(ajuste: Setting) -> Vec<String> {
     let (opcion, valor) = match ajuste {
         Setting::EqualizerPreset(n) => ("-p", n.to_string()),
         // El auricular guarda 10 pasos; headsetcontrol los recibe en la escala 0–128.

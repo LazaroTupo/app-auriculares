@@ -32,7 +32,7 @@ use falso::FakeRunner;
 /// Historias construidas: sus escenarios tienen que pasar. US-04 se comprueba a mano.
 const CONSTRUIDAS: &[&str] = &[
     "US-01", "US-02", "US-03", "US-05", "US-06", "US-07", "US-08", "US-09", "US-10", "US-11",
-    "US-12", "US-13", "US-21", "US-22",
+    "US-12", "US-13", "US-14", "US-21", "US-22",
 ];
 
 /// Una carpeta temporal para lo que guarda un escenario, que se borra al terminar.
@@ -53,6 +53,14 @@ impl CarpetaTemporal {
 
     pub fn almacen(&self) -> Almacen {
         Almacen::en(self.0.join("config"), self.0.join("estado"))
+    }
+
+    /// Deja un `perfiles.json` guardado de antes, que el coordinador cargará.
+    pub fn escribir_perfiles(&self, json: &serde_json::Value) {
+        let carpeta = self.0.join("config");
+        std::fs::create_dir_all(&carpeta).expect("se puede crear la carpeta");
+        std::fs::write(carpeta.join("perfiles.json"), json.to_string())
+            .expect("se puede escribir el archivo");
     }
 }
 

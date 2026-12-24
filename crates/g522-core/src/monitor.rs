@@ -48,6 +48,8 @@ pub enum Orden {
     CambiarVista(bool),
     /// Guardar los ajustes actuales como un perfil nuevo, que queda activo (FR-26).
     CrearPerfil(String),
+    /// Activar un perfil y aplicar todos sus ajustes (FR-29).
+    ActivarPerfil(String),
 }
 
 /// De dónde llegan las órdenes mientras el coordinador espera a la siguiente consulta.
@@ -216,6 +218,19 @@ impl<E: Engine> Monitor<E> {
         Ok(creado)
     }
 
+    /// Activa un perfil y aplica todos sus ajustes en una sola llamada (FR-29, NFR-01). Con los
+    /// auriculares apagados quedan pendientes (RULE-08).
+    pub fn activar_perfil(&mut self, nombre: &str) -> Result<(), ErrorDePerfil> {
+        let enviar = self.ajustes.activar_perfil(nombre)?;
+        if !enviar.is_empty()
+            && let Ok(resultados) = self.engine.apply(&enviar)
+        {
+            self.ajustes.registrar(&resultados);
+        }
+        self.guardar();
+        Ok(())
+    }
+
     pub fn borrar_curva(&mut self, nombre: &str) {
         self.ajustes.curvas_mut().borrar(nombre);
         self.guardar();
@@ -236,6 +251,9 @@ impl<E: Engine> Monitor<E> {
             }
             Orden::BorrarCurva(nombre) => self.borrar_curva(&nombre),
             Orden::CambiarVista(parametrica) => self.cambiar_vista(parametrica),
+            Orden::ActivarPerfil(nombre) => {
+                let _ = self.activar_perfil(&nombre);
+            }
             Orden::CrearPerfil(nombre) => {
                 let _ = self.crear_perfil(&nombre);
             }
@@ -558,6 +576,26 @@ mod tests {
             panic!("faltan los ajustes: {eventos:?}");
         };
         assert_eq!(ajustes.perfil_activo(), Some("Juegos"));
+    }
+
+    #[test]
+    fn activar_un_perfil_envia_todos_sus_ajustes_en_una_llamada() {
+        let falso = FakeRunner::json(&muestra("g522-sidetone-aplicar"))
+            .y_luego(&muestra("g522-preset-aplicar"))
+            .y_luego(&muestra("g522-sidetone-aplicar"))
+            .y_luego(&muestra("g522-preset-aplicar"));
+        let mut m = monitor(falso);
+        m.aplicar(Setting::Sidetone(2));
+        m.crear_perfil("Películas").unwrap();
+        m.aplicar(Setting::EqualizerPreset(4));
+        m.crear_perfil("Juegos").unwrap();
+        m.aplicar(Setting::Sidetone(5));
+        m.activar_perfil("Películas").unwrap();
+        let llamadas = m.engine.runner().llamadas.borrow();
+        let ultima = llamadas.last().unwrap();
+        assert!(ultima.windows(2).any(|w| w == ["-s", "28"]), "{ultima:?}");
+        assert!(ultima.windows(2).any(|w| w == ["-p", "4"]), "{ultima:?}");
+        assert_eq!(m.ajustes().perfil_activo(), Some("Películas"));
     }
 
     #[test]

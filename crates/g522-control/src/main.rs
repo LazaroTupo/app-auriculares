@@ -55,6 +55,13 @@ fn arrancar_coordinador(
                     }
                     Evento::Aviso(aviso) => avisos::mostrar(&aviso),
                     Evento::Ajustes(ajustes) => {
+                        // El menú de la bandeja muestra los perfiles y el activo (FR-31).
+                        let perfiles = ajustes.nombres_de_perfiles();
+                        let activo = ajustes.perfil_activo().map(str::to_owned);
+                        bandeja.update(|b| {
+                            b.perfiles = perfiles;
+                            b.activo = activo;
+                        });
                         let _ = a_la_ventana.send_blocking(*ajustes);
                     }
                 },
@@ -112,6 +119,7 @@ fn main() -> glib::ExitCode {
             while let Ok(orden) = recibidas.recv().await {
                 match orden {
                     tray::Orden::AbrirVentana => ventana.mostrar(&app),
+                    tray::Orden::ActivarPerfil(nombre) => ventana.activar_perfil(&nombre),
                     tray::Orden::Salir => {
                         if let Some(bandeja) = &bandeja {
                             bandeja.shutdown();

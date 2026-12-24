@@ -141,6 +141,27 @@ impl Ajustes {
         }
     }
 
+    /// Activa otro perfil (FR-29): el que estaba activo se guarda tal cual, y los valores del nuevo
+    /// quedan pendientes hasta que headsetcontrol los confirme. Devuelve los ajustes que hay que
+    /// enviar; si el perfil ya era el activo, ninguno.
+    pub fn activar_perfil(&mut self, nombre: &str) -> Result<Vec<Setting>, ErrorDePerfil> {
+        if self.activo.as_deref() == Some(nombre) {
+            return Ok(Vec::new());
+        }
+        let destino = self.otros.remove(nombre).ok_or(ErrorDePerfil::NoExiste)?;
+        if let Some(anterior) = self.activo.take() {
+            let copia = self.instantanea();
+            self.otros.insert(anterior, copia);
+        }
+        self.valores.clear();
+        self.ultima_de_bandas = destino.ultima_de_bandas;
+        for ajuste in destino.valores.into_values() {
+            self.poner(ajuste, Estado::Pendiente);
+        }
+        self.activo = Some(nombre.to_string());
+        Ok(self.valores.values().map(|(valor, _)| *valor).collect())
+    }
+
     /// Los demás perfiles, para guardarlos.
     pub fn otros_perfiles(&self) -> impl Iterator<Item = (&str, &PerfilGuardado)> + '_ {
         self.otros
@@ -459,6 +480,33 @@ mod tests {
             ErrorDePerfil::Repetido.to_string(),
             "Ya hay un perfil con ese nombre."
         );
+    }
+
+    #[test]
+    fn activar_un_perfil_trae_sus_ajustes_pendientes_y_guarda_el_anterior() {
+        let mut ajustes = Ajustes::default();
+        ajustes.elegir(Setting::Sidetone(2));
+        ajustes.crear_perfil("Películas").unwrap();
+        ajustes.crear_perfil("Juegos").unwrap();
+        ajustes.elegir(Setting::Sidetone(5));
+        let enviar = ajustes.activar_perfil("Películas").unwrap();
+        assert_eq!(enviar, [Setting::Sidetone(2)]);
+        assert_eq!(ajustes.perfil_activo(), Some("Películas"));
+        assert_eq!(ajustes.estado(Clave::Sidetone), Estado::Pendiente);
+        assert!(de_perfil(&ajustes, "Juegos").contains(&Setting::Sidetone(5)));
+    }
+
+    #[test]
+    fn activar_el_perfil_activo_no_envia_nada() {
+        let mut ajustes = Ajustes::default();
+        ajustes.crear_perfil("Juegos").unwrap();
+        assert_eq!(ajustes.activar_perfil("Juegos"), Ok(vec![]));
+    }
+
+    #[test]
+    fn activar_un_perfil_que_no_existe_falla() {
+        let mut ajustes = Ajustes::default();
+        assert_eq!(ajustes.activar_perfil("Cine"), Err(ErrorDePerfil::NoExiste));
     }
 
     #[test]

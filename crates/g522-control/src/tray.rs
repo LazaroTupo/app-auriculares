@@ -6,9 +6,11 @@ use g522_core::battery::TrayView;
 use crate::icon;
 
 /// Lo que la bandeja pide al resto de la aplicación.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Orden {
     AbrirVentana,
+    /// Activar un perfil desde el menú (FR-29).
+    ActivarPerfil(String),
     Salir,
 }
 
@@ -18,6 +20,9 @@ pub struct Bandeja {
     pub vista: Option<TrayView>,
     /// Familia de la fuente del número: la del escritorio, como en el panel.
     pub fuente: String,
+    /// Los perfiles, en el orden en que se muestran, y el activo (FR-31).
+    pub perfiles: Vec<String>,
+    pub activo: Option<String>,
 }
 
 impl Bandeja {
@@ -26,6 +31,8 @@ impl Bandeja {
             ordenes,
             vista: None,
             fuente: "Sans".into(),
+            perfiles: Vec::new(),
+            activo: None,
         }
     }
 
@@ -82,16 +89,46 @@ impl ksni::Tray for Bandeja {
         }
     }
 
+    /// Arriba, los perfiles con el activo marcado: un clic en el icono y otro en el perfil
+    /// (NFR-13). Después, abrir la ventana y salir.
     fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
-        vec![
-            opcion(
-                "Abrir G522 Control",
-                "preferences-system",
-                Orden::AbrirVentana,
-            ),
-            ksni::MenuItem::Separator,
-            opcion("Salir", "application-exit", Orden::Salir),
-        ]
+        let mut menu = Vec::new();
+        if !self.perfiles.is_empty() {
+            let seleccionado = self
+                .activo
+                .as_ref()
+                .and_then(|activo| self.perfiles.iter().position(|p| p == activo))
+                .unwrap_or(0);
+            menu.push(
+                ksni::menu::RadioGroup {
+                    selected: seleccionado,
+                    select: Box::new(|bandeja: &mut Bandeja, indice| {
+                        if let Some(nombre) = bandeja.perfiles.get(indice).cloned() {
+                            let _ = bandeja.ordenes.try_send(Orden::ActivarPerfil(nombre));
+                        }
+                    }),
+                    options: self
+                        .perfiles
+                        .iter()
+                        .map(|nombre| ksni::menu::RadioItem {
+                            // En las etiquetas de ksni, "_" marca un atajo; "__" se ve como "_".
+                            label: nombre.replace('_', "__"),
+                            ..Default::default()
+                        })
+                        .collect(),
+                }
+                .into(),
+            );
+            menu.push(ksni::MenuItem::Separator);
+        }
+        menu.push(opcion(
+            "Abrir G522 Control",
+            "preferences-system",
+            Orden::AbrirVentana,
+        ));
+        menu.push(ksni::MenuItem::Separator);
+        menu.push(opcion("Salir", "application-exit", Orden::Salir));
+        menu
     }
 }
 
@@ -101,7 +138,7 @@ fn opcion(etiqueta: &str, icono: &str, orden: Orden) -> ksni::MenuItem<Bandeja> 
         icon_name: icono.into(),
         activate: Box::new(move |bandeja: &mut Bandeja| {
             // El canal no tiene límite: enviar nunca bloquea el hilo de la bandeja.
-            let _ = bandeja.ordenes.try_send(orden);
+            let _ = bandeja.ordenes.try_send(orden.clone());
         }),
         ..Default::default()
     }
@@ -154,6 +191,45 @@ mod tests {
         activar(&mut bandeja, "Salir");
         assert_eq!(rx.try_recv(), Ok(Orden::AbrirVentana));
         assert_eq!(rx.try_recv(), Ok(Orden::Salir));
+    }
+
+    fn con_perfiles() -> (Bandeja, async_channel::Receiver<Orden>) {
+        let (tx, rx) = async_channel::unbounded();
+        let mut bandeja = Bandeja::new(tx);
+        bandeja.perfiles = vec!["Juegos".into(), "Mi_perfil".into(), "Películas".into()];
+        bandeja.activo = Some("Películas".into());
+        (bandeja, rx)
+    }
+
+    fn grupo_de_perfiles(bandeja: &Bandeja) -> Option<ksni::menu::RadioGroup<Bandeja>> {
+        bandeja.menu().into_iter().find_map(|item| match item {
+            MenuItem::RadioGroup(grupo) => Some(grupo),
+            _ => None,
+        })
+    }
+
+    #[test]
+    fn el_menu_muestra_los_perfiles_con_el_activo_marcado() {
+        let (bandeja, _rx) = con_perfiles();
+        let grupo = grupo_de_perfiles(&bandeja).expect("el menú tiene los perfiles");
+        let etiquetas: Vec<String> = grupo.options.iter().map(|o| o.label.clone()).collect();
+        // Un guion bajo se escribe doble para que se vea tal cual.
+        assert_eq!(etiquetas, ["Juegos", "Mi__perfil", "Películas"]);
+        assert_eq!(grupo.selected, 2);
+    }
+
+    #[test]
+    fn elegir_un_perfil_en_el_menu_pide_activarlo() {
+        let (mut bandeja, rx) = con_perfiles();
+        let grupo = grupo_de_perfiles(&bandeja).expect("el menú tiene los perfiles");
+        (grupo.select)(&mut bandeja, 0);
+        assert_eq!(rx.try_recv(), Ok(Orden::ActivarPerfil("Juegos".into())));
+    }
+
+    #[test]
+    fn sin_perfiles_el_menu_no_los_muestra() {
+        let (tx, _rx) = async_channel::unbounded();
+        assert!(grupo_de_perfiles(&Bandeja::new(tx)).is_none());
     }
 
     fn con_bateria(nivel: u8) -> Bandeja {

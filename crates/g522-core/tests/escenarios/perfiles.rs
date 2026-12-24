@@ -4,8 +4,8 @@ use cucumber::{given, then, when};
 use g522_core::ajustes::ErrorDePerfil;
 use g522_core::settings::{Setting, preset_por_nombre};
 
-use crate::Mundo;
-use crate::ajustes::elegir;
+use crate::ajustes::{elegir, opciones_esperadas, respuesta_con_exito};
+use crate::{CarpetaTemporal, Mundo};
 
 /// Crea el perfil si todavía no existe.
 fn asegurar_perfil(m: &mut Mundo, nombre: &str) {
@@ -95,4 +95,119 @@ fn intento_crear_otro(m: &mut Mundo, nombre: String) {
 #[then("se me pide otro nombre")]
 fn se_me_pide_otro_nombre(m: &mut Mundo) {
     assert_eq!(m.resultado_perfil, Some(Err(ErrorDePerfil::Repetido)));
+}
+
+// US-14 · Cambiar de perfil
+
+/// Los ajustes del perfil Películas guardado de antes.
+const AJUSTES_DE_PELICULAS: [Setting; 3] = [
+    Setting::EqualizerPreset(4),
+    Setting::Sidetone(1),
+    Setting::Lights(true),
+];
+
+/// Dos perfiles guardados de antes, Juegos (el activo) y Películas, que el coordinador carga.
+fn con_juegos_y_peliculas(m: &mut Mundo) {
+    let carpeta = CarpetaTemporal::nueva();
+    carpeta.escribir_perfiles(&serde_json::json!({
+        "version": 1,
+        "perfil_activo": "Juegos",
+        "perfiles": {
+            "Juegos": { "ecualizador": { "tipo": "preset", "numero": 3 }, "sidetone": 3 },
+            "Películas": {
+                "ecualizador": { "tipo": "preset", "numero": 4 },
+                "sidetone": 1,
+                "luces": true
+            }
+        }
+    }));
+    m.carpeta = Some(carpeta);
+    m.monitor = None;
+}
+
+/// Activa un perfil. Si ningún paso preparó otra respuesta, los G522 conectados lo aceptan todo.
+fn activar(m: &mut Mundo, nombre: &str) {
+    if m.falso.sin_respuestas() {
+        m.falso.responder_json(
+            &respuesta_con_exito(&[
+                "CAP_EQUALIZER_PRESET",
+                "CAP_EQUALIZER",
+                "CAP_PARAMETRIC_EQUALIZER",
+                "CAP_SIDETONE",
+                "CAP_LIGHTS",
+                "CAP_INACTIVE_TIME",
+                "CAP_VOICE_PROMPTS",
+                "CAP_MICROPHONE_MUTE_LED_BRIGHTNESS",
+            ]),
+            true,
+        );
+    }
+    m.llamadas_antes = m.falso.llamadas().len();
+    m.coordinador()
+        .activar_perfil(nombre)
+        .expect("el perfil existe");
+    m.perfil = Some(nombre.to_string());
+}
+
+#[given("los G522 están conectados, el perfil activo es Juegos y existe el perfil Películas")]
+fn conectados_con_juegos_y_peliculas(m: &mut Mundo) {
+    con_juegos_y_peliculas(m);
+}
+
+#[when(regex = r"^pulso el icono de la bandeja y elijo (\S+)$")]
+fn elijo_en_la_bandeja(m: &mut Mundo, nombre: String) {
+    activar(m, &nombre);
+}
+
+#[then("headsetcontrol recibe todos los ajustes de Películas")]
+fn recibe_los_ajustes_de_peliculas(m: &mut Mundo) {
+    let llamadas = m.falso.llamadas();
+    assert_eq!(llamadas.len(), m.llamadas_antes + 1, "una sola llamada");
+    let ultima = llamadas.last().expect("headsetcontrol recibió la llamada");
+    for ajuste in AJUSTES_DE_PELICULAS {
+        let esperadas = opciones_esperadas(ajuste);
+        assert!(
+            ultima.windows(2).any(|w| w == esperadas),
+            "esperaba {esperadas:?} en {ultima:?}"
+        );
+    }
+}
+
+#[then(regex = r"^(\S+) queda marcado como perfil activo en el menú y en la ventana$")]
+fn queda_marcado(m: &mut Mundo, nombre: String) {
+    // La bandeja y la ventana pintan el perfil activo que manda el coordinador.
+    assert_eq!(
+        m.coordinador().ajustes().perfil_activo(),
+        Some(nombre.as_str())
+    );
+}
+
+#[when(regex = r"^elijo el perfil (\S+)$")]
+fn elijo_el_perfil(m: &mut Mundo, nombre: String) {
+    let existe = m.carpeta.is_some()
+        && m.coordinador()
+            .ajustes()
+            .nombres_de_perfiles()
+            .contains(&nombre);
+    if !existe {
+        con_juegos_y_peliculas(m);
+    }
+    activar(m, &nombre);
+}
+
+#[then(regex = r"^(\S+) queda activo$")]
+fn queda_activo(m: &mut Mundo, nombre: String) {
+    assert_eq!(
+        m.coordinador().ajustes().perfil_activo(),
+        Some(nombre.as_str())
+    );
+}
+
+#[then("sus ajustes se muestran pendientes")]
+fn sus_ajustes_pendientes(m: &mut Mundo) {
+    let valores: Vec<_> = m.coordinador().ajustes().valores().collect();
+    assert!(!valores.is_empty());
+    for (ajuste, estado) in valores {
+        assert_eq!(estado, g522_core::ajustes::Estado::Pendiente, "{ajuste:?}");
+    }
 }
