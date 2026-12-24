@@ -1,4 +1,4 @@
-<!-- status: approved 2026-12-23 · seal b310041759fa -->
+<!-- status: approved 2026-12-23 · seal b691e9df304e -->
 # Style guide · app-auriculares
 
 The look every screen follows: the palette, the type, the shapes and the spacing. It changes rarely, so it is approved on its own and changing a screen does not reopen it. With a client, the client approves it with `quoralfw approve docs/ui/style-guide.md --by "<name>"`. When a design skill (Hallmark, Taste) proposes a direction and you confirm it, its values come here and its mockups go to `mockups/`; the skill's own folder stays out of git.
@@ -60,7 +60,7 @@ La fuente es la del escritorio, que Cinnamon fija en la configuración de GTK (e
 - **Barra de título:** a la izquierda, el menú de perfiles con el nombre del perfil activo. En el centro, "G522 Control" y, debajo, el estado de los auriculares. Sin más botones.
 - **Secciones:** van en este orden y separadas por un `Separator`, con 12 px entre secciones y 10 px entre filas:
   1. Ecualizador;
-  2. Micrófono;
+  2. Micrófono: el sidetone (escala de 0 a 9) y el LED de silencio (interruptor: los G522 solo lo encienden o apagan);
   3. Energía, luces y voz.
 - **Fila de ajuste:** la etiqueta a la izquierda, que ocupa el espacio libre; luego el control; y a la derecha una columna de estado de 12 caracteres, alineada a la derecha. Las escalas horizontales miden 200 px, con una marca por nivel y el número del nivel a su derecha (por ejemplo, el sidetone de 0 a 9).
 - **Ecualizador:**

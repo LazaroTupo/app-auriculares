@@ -204,9 +204,9 @@ struct Controles {
     sidetone: gtk::Scale,
     estado_sidetone: gtk::Label,
     arrastre_sidetone: Deslizador,
-    led: gtk::Scale,
+    /// El LED de silencio: los G522 solo lo encienden o apagan (request 0005).
+    led: gtk::Switch,
     estado_led: gtk::Label,
-    arrastre_led: Deslizador,
     apagado: gtk::SpinButton,
     estado_apagado: gtk::Label,
     /// El apagado automático se envía tras una pausa, no con cada pulsación.
@@ -286,13 +286,10 @@ impl Ventana {
             };
             c.sidetone.set_value(f64::from(nivel));
         }
-        if !c.arrastre_led.ocupado() {
-            let brillo = match ajustes.valor(Clave::LedMicrofono) {
-                Some(Setting::MicLedBrightness(brillo)) => brillo,
-                _ => 0,
-            };
-            c.led.set_value(f64::from(brillo));
-        }
+        c.led.set_active(matches!(
+            ajustes.valor(Clave::LedMicrofono),
+            Some(Setting::MicMuteLed(true))
+        ));
         if !c.espera_apagado.ocupado() {
             let minutos = match ajustes.valor(Clave::ApagadoAutomatico) {
                 Some(Setting::InactiveTime(minutos)) => minutos,
@@ -406,16 +403,6 @@ impl Ventana {
         self.enviar(Orden::Aplicar(ajuste));
     }
 
-    /// Envía el brillo del LED de silencio (FR-23).
-    fn enviar_led(&self) {
-        let controles = self.controles.borrow();
-        let Some(c) = controles.as_ref() else {
-            return;
-        };
-        let brillo = c.led.value().round().clamp(0.0, 3.0) as u8;
-        self.enviar_si_cambia(Setting::MicLedBrightness(brillo), &c.estado_led);
-    }
-
     /// Envía el apagado automático (FR-20).
     fn enviar_apagado(&self) {
         let controles = self.controles.borrow();
@@ -437,6 +424,7 @@ impl Ventana {
         }
         let estado = match ajuste {
             Setting::Lights(_) => &c.estado_luces,
+            Setting::MicMuteLed(_) => &c.estado_led,
             _ => &c.estado_voz,
         };
         self.enviar_si_cambia(ajuste, estado);
@@ -637,16 +625,7 @@ impl Ventana {
         let etiqueta_sidetone = gtk::Label::with_mnemonic("_Sidetone (te oyes al hablar)");
         etiqueta_sidetone.set_xalign(0.0);
         etiqueta_sidetone.set_hexpand(true);
-        let sidetone = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 9.0, 1.0);
-        sidetone.set_increments(1.0, 1.0);
-        sidetone.set_round_digits(0);
-        sidetone.set_digits(0);
-        sidetone.set_draw_value(true);
-        sidetone.set_value_pos(gtk::PositionType::Right);
-        sidetone.set_width_request(200);
-        for nivel in 0..=9 {
-            sidetone.add_mark(f64::from(nivel), gtk::PositionType::Bottom, None);
-        }
+        let sidetone = escala_de_niveles(9);
         etiqueta_sidetone.set_mnemonic_widget(Some(&sidetone));
         self.vigilar(
             &sidetone,
@@ -660,12 +639,12 @@ impl Ventana {
         fila_sidetone.append(&estado_sidetone);
         caja.append(&fila_sidetone);
 
-        // El brillo del LED de silencio, de 0 a 3 (FR-23).
-        let led = escala_de_niveles(3);
-        self.vigilar(&led, |c| &c.arrastre_led, |_, _| {}, Ventana::enviar_led);
+        // El LED de silencio, encendido o apagado (FR-23, request 0005).
+        let led = gtk::Switch::new();
+        led.set_valign(gtk::Align::Center);
         let estado_led = etiqueta_de_estado();
         caja.append(&fila_de_ajuste(
-            "_Brillo del LED de silencio",
+            "LED de silencio del _micrófono",
             &led,
             &led,
             &estado_led,
@@ -725,6 +704,7 @@ impl Ventana {
         for (interruptor, ajuste) in [
             (&luces, Setting::Lights as fn(bool) -> Setting),
             (&voz, Setting::VoicePrompts),
+            (&led, Setting::MicMuteLed),
         ] {
             let debil = Rc::downgrade(self);
             interruptor.connect_active_notify(move |interruptor| {
@@ -763,7 +743,6 @@ impl Ventana {
             arrastre_sidetone: Deslizador::default(),
             led,
             estado_led,
-            arrastre_led: Deslizador::default(),
             apagado,
             estado_apagado,
             espera_apagado: Deslizador::default(),

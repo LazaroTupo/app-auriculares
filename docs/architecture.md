@@ -1,4 +1,4 @@
-<!-- status: approved 2026-12-23 · seal caf2d3a192d7 -->
+<!-- status: approved 2026-12-23 · seal fd1066ac86e0 -->
 # Architecture · app-auriculares
 
 The validator requires three Mermaid diagrams in this document: a C4 context diagram (`C4Context`), a C4 container diagram (`C4Container`) and at least one sequence diagram (`sequenceDiagram`).
@@ -222,7 +222,7 @@ Todo queda en el equipo del usuario, en sus carpetas XDG. No hay datos personale
 | `~/.local/state/g522-control/g522-control.log` | Cada llamada a headsetcontrol, con hora, duración y resultado | Rota a 1 MB, con 3 copias |
 | Archivo exportado (lo elige el usuario) | Los perfiles y las curvas propias, en el mismo formato que `perfiles.json` | Lo que el usuario quiera |
 
-Un perfil guarda: el ecualizador (un preset de 0 a 4; una curva de 10 valores entre −6 y +6 en pasos de 0,5; o un ajuste paramétrico de 10 filtros, cada uno con frecuencia de 20 a 20 000 Hz, ganancia de −6 a +6 dB en pasos de 0,5 y Q de 0,1 a 7,9), el sidetone (0–9), el apagado automático (0–90 min), las luces, los avisos de voz y el LED del micrófono (0–3).
+Un perfil guarda: el ecualizador (un preset de 0 a 4; una curva de 10 valores entre −6 y +6 en pasos de 0,5; o un ajuste paramétrico de 10 filtros, cada uno con frecuencia de 20 a 20 000 Hz, ganancia de −6 a +6 dB en pasos de 0,5 y Q de 0,1 a 7,9), el sidetone (0–9), el apagado automático (0–90 min), las luces, los avisos de voz y el LED de silencio del micrófono (encendido o apagado).
 
 - **Escritura atómica (NFR-10):** se escribe a un archivo temporal en la misma carpeta, se hace `fsync` y se renombra.
 - **Formato versionado:** el campo `version` permite migrarlo en versiones futuras.

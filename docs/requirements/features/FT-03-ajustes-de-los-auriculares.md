@@ -1,4 +1,4 @@
-<!-- status: approved 2026-12-23 · seal b1d4cce4812e -->
+<!-- status: approved 2026-12-23 · seal fd62dff0d27c -->
 # FT-03 · Ajustes de los auriculares
 
 Epic: — · Serves: BR-02, BR-05 · Priority: Must · Version: 1.0.0
@@ -17,7 +17,7 @@ Una ventana con todo lo que los G522 permiten controlar en Linux: ecualizador (p
 - FR-20: El sistema debe permitir fijar el apagado automático entre 0 y 90 minutos, donde 0 es nunca.
 - FR-21: El sistema debe permitir encender o apagar las luces.
 - FR-22: El sistema debe permitir activar o desactivar los avisos de voz.
-- FR-23: El sistema debe permitir fijar el brillo del LED de silencio del micrófono entre 0 y 3.
+- FR-23: El sistema debe permitir encender o apagar el LED de silencio del micrófono.
 - FR-24: El sistema debe mostrar junto a cada ajuste si está aplicado, pendiente o sin aplicar.
 - FR-25: El sistema debe conservar los valores elegidos entre sesiones.
 
@@ -107,9 +107,9 @@ Scenario: apagar las luces
   Then headsetcontrol recibe la orden de luces apagadas
   And el ajuste se muestra aplicado
 
-Scenario: desactivar los avisos de voz y bajar el LED
+Scenario: desactivar los avisos de voz y encender el LED
   Given los G522 están conectados
-  When desactivo los avisos de voz y pongo el LED del micrófono en 1
+  When desactivo los avisos de voz y enciendo el LED de silencio del micrófono
   Then headsetcontrol recibe los dos ajustes
   And los dos se muestran aplicados
 ```

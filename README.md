@@ -79,7 +79,7 @@ No usa la red ni maneja datos personales.
 - **Hace:**
   - batería y estado de carga en la bandeja, con avisos al 20 % y al 10 %;
   - los 5 presets del ecualizador, la curva de 10 bandas (−6 a +6 dB) y el ecualizador paramétrico de 10 filtros, con curvas propias;
-  - sidetone, apagado automático, luces, avisos de voz y brillo del LED del micrófono;
+  - sidetone, apagado automático, luces, avisos de voz y LED de silencio del micrófono;
   - perfiles con nombre, que se exportan e importan;
   - volver a aplicar el perfil activo al reconectar, al reanudar y a mano.
 - **No hace:**

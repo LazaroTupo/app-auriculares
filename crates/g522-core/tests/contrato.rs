@@ -28,7 +28,7 @@ fn contrato_el_simulador_confirma_los_ajustes_enviados() {
             Setting::Lights(true),
             Setting::InactiveTime(30),
             Setting::VoicePrompts(false),
-            Setting::MicLedBrightness(1),
+            Setting::MicMuteLed(true),
         ])
         .expect("headsetcontrol responde");
     assert!(r.iter().all(|o| o.applied), "{r:?}");

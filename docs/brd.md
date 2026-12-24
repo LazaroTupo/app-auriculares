@@ -1,4 +1,4 @@
-<!-- status: approved 2026-12-23 · seal 6fe519d3caba -->
+<!-- status: approved 2026-12-23 · seal 7417aac71400 -->
 # BRD · app-auriculares
 
 What the business needs and why. With a client, the client approves it too (`quoralfw approve docs/brd.md --by "<name>"`). It is a living document: when a request that changes it is approved, it is updated here and the request remains as the record of the change.
@@ -40,7 +40,7 @@ De más a menos importante, en la versión 1.0:
 6. **Apagado automático** tras 0 a 90 minutos de inactividad (0 = nunca).
 7. **Luces** encendidas o apagadas.
 8. **Avisos de voz** activados o desactivados.
-9. **Brillo del LED de silencio del micrófono**, de 0 a 3.
+9. **LED de silencio del micrófono** encendido o apagado (los G522 no tienen niveles de brillo; request 0005).
 10. **Siempre a mano:** arranca al iniciar sesión, con icono en la bandeja y menú rápido de perfiles, y una ventana completa para el resto.
 11. **Comprobación del motor:** al arrancar verifica que headsetcontrol está instalado y que su `api_version` es la esperada, y si no, avisa con qué hacer.
 

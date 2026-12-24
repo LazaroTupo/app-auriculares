@@ -88,6 +88,12 @@ fn escribir_atomico(ruta: &Path, contenido: &str) -> std::io::Result<()> {
     Ok(())
 }
 
+/// El LED de silencio guardado: 0 apagado, 1–3 encendido (una versión anterior guardaba 0–3;
+/// request 0005). Fuera de rango no se carga.
+fn led_de_silencio(valor: u8) -> Option<Setting> {
+    (valor <= 3).then_some(Setting::MicMuteLed(valor > 0))
+}
+
 /// Si una curva guardada tiene sus 10 valores dentro de −6…+6 dB.
 fn curva_valida(curva: &Curva) -> bool {
     curva
@@ -200,9 +206,7 @@ impl Perfil {
                 .map(Setting::InactiveTime),
             self.luces.map(Setting::Lights),
             self.avisos_de_voz.map(Setting::VoicePrompts),
-            self.led_microfono
-                .filter(|n| *n <= 3)
-                .map(Setting::MicLedBrightness),
+            self.led_microfono.and_then(led_de_silencio),
         ]
         .into_iter()
         .flatten()
@@ -221,7 +225,7 @@ impl Perfil {
             Setting::InactiveTime(m) => self.apagado_automatico = Some(m),
             Setting::Lights(on) => self.luces = Some(on),
             Setting::VoicePrompts(on) => self.avisos_de_voz = Some(on),
-            Setting::MicLedBrightness(n) => self.led_microfono = Some(n),
+            Setting::MicMuteLed(on) => self.led_microfono = Some(u8::from(on)),
         }
     }
 }
@@ -384,6 +388,30 @@ pub(crate) mod tests {
             ajustes.valor(Clave::ApagadoAutomatico),
             Some(Setting::InactiveTime(30))
         );
+    }
+
+    #[test]
+    fn un_led_guardado_con_brillo_cuenta_como_encendido() {
+        let carpeta = Carpeta::nueva();
+        std::fs::create_dir_all(carpeta.0.join("config")).unwrap();
+        let archivo = |led: u8| {
+            format!(
+                r#"{{"version":1,"perfil_activo":"Predeterminado","perfiles":{{"Predeterminado":{{"led_microfono":{led}}}}}}}"#
+            )
+        };
+        for (guardado, esperado) in [
+            (3, Some(true)),
+            (1, Some(true)),
+            (0, Some(false)),
+            (7, None),
+        ] {
+            std::fs::write(carpeta.0.join("config/perfiles.json"), archivo(guardado)).unwrap();
+            assert_eq!(
+                carpeta.almacen().cargar().valor(Clave::LedMicrofono),
+                esperado.map(Setting::MicMuteLed),
+                "guardado {guardado}"
+            );
+        }
     }
 
     #[test]

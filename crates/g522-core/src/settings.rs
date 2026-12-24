@@ -13,8 +13,9 @@ pub enum Setting {
     InactiveTime(u8),
     Lights(bool),
     VoicePrompts(bool),
-    /// Brillo del LED de silencio del micrófono (0–3).
-    MicLedBrightness(u8),
+    /// El LED de silencio del micrófono, encendido o apagado: los G522 no tienen niveles de
+    /// brillo (request 0005).
+    MicMuteLed(bool),
 }
 
 impl Setting {
@@ -27,7 +28,7 @@ impl Setting {
             Self::InactiveTime(minutos) => ("-i", minutos.to_string()),
             Self::Lights(on) => ("-l", u8::from(on).to_string()),
             Self::VoicePrompts(on) => ("-v", u8::from(on).to_string()),
-            Self::MicLedBrightness(n) => ("--microphone-mute-led-brightness", n.to_string()),
+            Self::MicMuteLed(on) => ("--microphone-mute-led-brightness", u8::from(on).to_string()),
         };
         vec![opcion.to_string(), valor]
     }
@@ -41,7 +42,7 @@ impl Setting {
             Self::InactiveTime(_) => "CAP_INACTIVE_TIME",
             Self::Lights(_) => "CAP_LIGHTS",
             Self::VoicePrompts(_) => "CAP_VOICE_PROMPTS",
-            Self::MicLedBrightness(_) => "CAP_MICROPHONE_MUTE_LED_BRIGHTNESS",
+            Self::MicMuteLed(_) => "CAP_MICROPHONE_MUTE_LED_BRIGHTNESS",
         }
     }
 
@@ -53,7 +54,7 @@ impl Setting {
             Self::InactiveTime(_) => Clave::ApagadoAutomatico,
             Self::Lights(_) => Clave::Luces,
             Self::VoicePrompts(_) => Clave::AvisosDeVoz,
-            Self::MicLedBrightness(_) => Clave::LedMicrofono,
+            Self::MicMuteLed(_) => Clave::LedMicrofono,
         }
     }
 }
@@ -130,8 +131,12 @@ mod tests {
         assert_eq!(args(Setting::Lights(false)), ["-l", "0"]);
         assert_eq!(args(Setting::VoicePrompts(true)), ["-v", "1"]);
         assert_eq!(
-            args(Setting::MicLedBrightness(2)),
-            ["--microphone-mute-led-brightness", "2"]
+            args(Setting::MicMuteLed(true)),
+            ["--microphone-mute-led-brightness", "1"]
+        );
+        assert_eq!(
+            args(Setting::MicMuteLed(false)),
+            ["--microphone-mute-led-brightness", "0"]
         );
     }
 
@@ -153,7 +158,7 @@ mod tests {
             "CAP_EQUALIZER"
         );
         assert_eq!(
-            Setting::MicLedBrightness(0).capability(),
+            Setting::MicMuteLed(false).capability(),
             "CAP_MICROPHONE_MUTE_LED_BRIGHTNESS"
         );
     }

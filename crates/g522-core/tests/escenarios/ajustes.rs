@@ -33,7 +33,7 @@ fn opciones_esperadas(ajuste: Setting) -> Vec<String> {
         Setting::InactiveTime(minutos) => ("-i", minutos.to_string()),
         Setting::Lights(on) => ("-l", u8::from(on).to_string()),
         Setting::VoicePrompts(on) => ("-v", u8::from(on).to_string()),
-        Setting::MicLedBrightness(n) => ("--microphone-mute-led-brightness", n.to_string()),
+        Setting::MicMuteLed(on) => ("--microphone-mute-led-brightness", u8::from(on).to_string()),
         Setting::EqualizerCurve(_) => unreachable!("las curvas se comprueban banda a banda"),
     };
     vec![opcion.to_string(), valor]
@@ -300,10 +300,10 @@ fn recibe_luces_apagadas(m: &mut Mundo) {
     );
 }
 
-#[when(regex = r"^desactivo los avisos de voz y pongo el LED del micrófono en (\d)$")]
-fn voz_y_led(m: &mut Mundo, brillo: u8) {
+#[when("desactivo los avisos de voz y enciendo el LED de silencio del micrófono")]
+fn voz_y_led(m: &mut Mundo) {
     elegir(m, Setting::VoicePrompts(false));
-    elegir(m, Setting::MicLedBrightness(brillo));
+    elegir(m, Setting::MicMuteLed(true));
 }
 
 #[then("headsetcontrol recibe los dos ajustes")]
