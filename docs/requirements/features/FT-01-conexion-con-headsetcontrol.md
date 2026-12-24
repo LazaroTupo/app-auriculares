@@ -1,4 +1,4 @@
-<!-- status: approved 2026-12-23 · seal 48ed3a344710 -->
+<!-- status: approved 2026-12-24 · seal a88d203657cd -->
 # FT-01 · Conexión con headsetcontrol
 
 Epic: EP-01 · Serves: BR-07 · Priority: Must · Version: 1.0.0

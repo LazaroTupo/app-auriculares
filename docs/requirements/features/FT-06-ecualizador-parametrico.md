@@ -1,4 +1,4 @@
-<!-- status: approved 2026-12-24 · seal 60807f1abb8b -->
+<!-- status: approved 2026-12-24 · seal 586f21db26b9 -->
 # FT-06 · Ecualizador paramétrico
 
 Epic: EP-01 · Serves: BR-02, BR-05 · Priority: Must · Version: 1.0.0

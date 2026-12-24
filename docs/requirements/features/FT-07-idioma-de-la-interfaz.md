@@ -1,4 +1,4 @@
-<!-- status: approved 2026-12-24 · seal d487965eaccb -->
+<!-- status: approved 2026-12-24 · seal 06130c71bcf0 -->
 # FT-07 · Idioma de la interfaz
 
 Epic: EP-01 · Serves: BR-08 · Priority: Must · Version: 1.0.0

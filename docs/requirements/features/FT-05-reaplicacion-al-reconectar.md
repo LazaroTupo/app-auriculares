@@ -1,4 +1,4 @@
-<!-- status: approved 2026-12-22 · seal acbc20f9b865 -->
+<!-- status: approved 2026-12-24 · seal 020b076290b9 -->
 # FT-05 · Reaplicación al reconectar
 
 Epic: EP-02 · Serves: BR-04, BR-05 · Priority: Must · Version: 1.0.0
