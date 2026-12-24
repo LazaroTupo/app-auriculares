@@ -50,6 +50,11 @@ pub enum Orden {
     CrearPerfil(String),
     /// Activar un perfil y aplicar todos sus ajustes (FR-29).
     ActivarPerfil(String),
+    RenombrarPerfil {
+        de: String,
+        a: String,
+    },
+    BorrarPerfil(String),
 }
 
 /// De dónde llegan las órdenes mientras el coordinador espera a la siguiente consulta.
@@ -231,6 +236,20 @@ impl<E: Engine> Monitor<E> {
         Ok(())
     }
 
+    /// Cambia el nombre de un perfil y lo guarda (FR-27).
+    pub fn renombrar_perfil(&mut self, de: &str, a: &str) -> Result<String, ErrorDePerfil> {
+        let nuevo = self.ajustes.renombrar_perfil(de, a)?;
+        self.guardar();
+        Ok(nuevo)
+    }
+
+    /// Borra un perfil que no es el activo y lo guarda (FR-28, RULE-12).
+    pub fn borrar_perfil(&mut self, nombre: &str) -> Result<(), ErrorDePerfil> {
+        self.ajustes.borrar_perfil(nombre)?;
+        self.guardar();
+        Ok(())
+    }
+
     pub fn borrar_curva(&mut self, nombre: &str) {
         self.ajustes.curvas_mut().borrar(nombre);
         self.guardar();
@@ -253,6 +272,12 @@ impl<E: Engine> Monitor<E> {
             Orden::CambiarVista(parametrica) => self.cambiar_vista(parametrica),
             Orden::ActivarPerfil(nombre) => {
                 let _ = self.activar_perfil(&nombre);
+            }
+            Orden::RenombrarPerfil { de, a } => {
+                let _ = self.renombrar_perfil(&de, &a);
+            }
+            Orden::BorrarPerfil(nombre) => {
+                let _ = self.borrar_perfil(&nombre);
             }
             Orden::CrearPerfil(nombre) => {
                 let _ = self.crear_perfil(&nombre);
@@ -596,6 +621,22 @@ mod tests {
         assert!(ultima.windows(2).any(|w| w == ["-s", "28"]), "{ultima:?}");
         assert!(ultima.windows(2).any(|w| w == ["-p", "4"]), "{ultima:?}");
         assert_eq!(m.ajustes().perfil_activo(), Some("Películas"));
+    }
+
+    #[test]
+    fn renombrar_y_borrar_perfiles_se_guarda() {
+        let carpeta = Carpeta::nueva();
+        let mut m = monitor(FakeRunner::default()).con_almacen(carpeta.almacen());
+        m.crear_perfil("Películas").unwrap();
+        m.crear_perfil("Juegos").unwrap();
+        m.renombrar_perfil("Películas", "Cine").unwrap();
+        assert_eq!(
+            carpeta.almacen().cargar().nombres_de_perfiles(),
+            ["Cine", "Juegos"]
+        );
+        m.borrar_perfil("Cine").unwrap();
+        assert_eq!(carpeta.almacen().cargar().nombres_de_perfiles(), ["Juegos"]);
+        assert_eq!(m.borrar_perfil("Juegos"), Err(ErrorDePerfil::EsElActivo));
     }
 
     #[test]

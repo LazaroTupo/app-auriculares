@@ -7,7 +7,8 @@ use g522_core::settings::{Setting, preset_por_nombre};
 use crate::ajustes::{elegir, opciones_esperadas, respuesta_con_exito};
 use crate::{CarpetaTemporal, Mundo};
 
-/// Crea el perfil si todavía no existe.
+/// Crea el perfil si todavía no existe, con un sidetone propio para que sus ajustes se
+/// distingan de los de los demás perfiles.
 fn asegurar_perfil(m: &mut Mundo, nombre: &str) {
     let existe = m
         .coordinador()
@@ -19,6 +20,8 @@ fn asegurar_perfil(m: &mut Mundo, nombre: &str) {
         m.coordinador()
             .crear_perfil(nombre)
             .expect("el nombre es válido");
+        let nivel = u8::try_from(nombres(m).len()).unwrap_or(9).min(9);
+        elegir(m, Setting::Sidetone(nivel));
     }
 }
 
@@ -85,6 +88,7 @@ fn el_perfil_guarda_el_sidetone(m: &mut Mundo, nombre: String, nivel: u8) {
 #[given(regex = r"^existe el perfil (.+)$")]
 fn existe_el_perfil(m: &mut Mundo, nombre: String) {
     asegurar_perfil(m, &nombre);
+    m.perfil = Some(nombre);
 }
 
 #[when(regex = r"^intento crear otro perfil llamado (.+)$")]
@@ -210,4 +214,66 @@ fn sus_ajustes_pendientes(m: &mut Mundo) {
     for (ajuste, estado) in valores {
         assert_eq!(estado, g522_core::ajustes::Estado::Pendiente, "{ajuste:?}");
     }
+}
+
+// US-15 · Renombrar y borrar perfiles
+
+#[when(regex = r"^lo renombro a (\S+)$")]
+fn lo_renombro(m: &mut Mundo, nuevo: String) {
+    let de = m.perfil.clone().expect("antes hay que nombrar un perfil");
+    m.ajustes_antes = m.coordinador().ajustes().ajustes_de_perfil(&de);
+    m.resultado_perfil = Some(m.coordinador().renombrar_perfil(&de, &nuevo));
+}
+
+#[then(regex = r"^el perfil aparece como (\S+) con los mismos ajustes$")]
+fn aparece_como(m: &mut Mundo, nombre: String) {
+    let de = m.perfil.clone().expect("antes hay que nombrar un perfil");
+    let lista = nombres(m);
+    assert!(lista.contains(&nombre) && !lista.contains(&de), "{lista:?}");
+    let ajustes = m.coordinador().ajustes().ajustes_de_perfil(&nombre);
+    assert!(ajustes.as_ref().is_some_and(|a| !a.is_empty()));
+    assert_eq!(ajustes, m.ajustes_antes);
+}
+
+#[given(regex = r"^el perfil activo es (\S+) y existe (\S+)$")]
+fn activo_y_otro(m: &mut Mundo, activo: String, otro: String) {
+    asegurar_perfil(m, &otro);
+    asegurar_perfil(m, &activo);
+    assert_eq!(
+        m.coordinador().ajustes().perfil_activo(),
+        Some(activo.as_str())
+    );
+    m.perfil = Some(activo);
+}
+
+fn borrar(m: &mut Mundo, nombre: String) {
+    let resultado = m.coordinador().borrar_perfil(&nombre).map(|()| nombre);
+    m.resultado_perfil = Some(resultado);
+}
+
+#[when(regex = r"^borro (\S+)$")]
+fn borro(m: &mut Mundo, nombre: String) {
+    borrar(m, nombre);
+}
+
+#[when(regex = r"^intento borrar (\S+)$")]
+fn intento_borrar(m: &mut Mundo, nombre: String) {
+    borrar(m, nombre);
+}
+
+#[then(regex = r"^(\S+) deja de aparecer en la lista$")]
+fn deja_de_aparecer(m: &mut Mundo, nombre: String) {
+    let lista = nombres(m);
+    assert!(!lista.contains(&nombre), "{lista:?}");
+}
+
+#[then("se me indica que antes debo activar otro perfil")]
+fn debo_activar_otro(m: &mut Mundo) {
+    assert_eq!(m.resultado_perfil, Some(Err(ErrorDePerfil::EsElActivo)));
+}
+
+#[then(regex = r"^(\S+) sigue en la lista$")]
+fn sigue_en_la_lista(m: &mut Mundo, nombre: String) {
+    let lista = nombres(m);
+    assert!(lista.contains(&nombre), "{lista:?}");
 }

@@ -32,7 +32,7 @@ use falso::FakeRunner;
 /// Historias construidas: sus escenarios tienen que pasar. US-04 se comprueba a mano.
 const CONSTRUIDAS: &[&str] = &[
     "US-01", "US-02", "US-03", "US-05", "US-06", "US-07", "US-08", "US-09", "US-10", "US-11",
-    "US-12", "US-13", "US-14", "US-21", "US-22",
+    "US-12", "US-13", "US-14", "US-15", "US-21", "US-22",
 ];
 
 /// Una carpeta temporal para lo que guarda un escenario, que se borra al terminar.
@@ -95,6 +95,8 @@ pub struct Mundo {
     pub perfil: Option<String>,
     /// Lo que respondió el coordinador a la última orden sobre un perfil.
     pub resultado_perfil: Option<Result<String, ErrorDePerfil>>,
+    /// Los ajustes de un perfil antes de un cambio.
+    pub ajustes_antes: Option<Vec<Setting>>,
     /// La última curva propia nombrada en un paso.
     pub curva: Option<String>,
     /// La carpeta donde el coordinador guarda los ajustes; sin ella no guarda nada.

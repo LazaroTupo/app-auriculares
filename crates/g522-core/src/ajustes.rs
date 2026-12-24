@@ -162,6 +162,32 @@ impl Ajustes {
         Ok(self.valores.values().map(|(valor, _)| *valor).collect())
     }
 
+    /// Cambia el nombre de un perfil, sin tocar sus ajustes (FR-27).
+    pub fn renombrar_perfil(&mut self, de: &str, a: &str) -> Result<String, ErrorDePerfil> {
+        let es_el_activo = self.activo.as_deref() == Some(de);
+        if !es_el_activo && !self.otros.contains_key(de) {
+            return Err(ErrorDePerfil::NoExiste);
+        }
+        let nuevo = self.validar_nombre_de_perfil(a, Some(de))?;
+        if es_el_activo {
+            self.activo = Some(nuevo.clone());
+        } else if let Some(perfil) = self.otros.remove(de) {
+            self.otros.insert(nuevo.clone(), perfil);
+        }
+        Ok(nuevo)
+    }
+
+    /// Borra un perfil que no es el activo (FR-28, RULE-12).
+    pub fn borrar_perfil(&mut self, nombre: &str) -> Result<(), ErrorDePerfil> {
+        if self.activo.as_deref() == Some(nombre) {
+            return Err(ErrorDePerfil::EsElActivo);
+        }
+        self.otros
+            .remove(nombre)
+            .map(|_| ())
+            .ok_or(ErrorDePerfil::NoExiste)
+    }
+
     /// Los demás perfiles, para guardarlos.
     pub fn otros_perfiles(&self) -> impl Iterator<Item = (&str, &PerfilGuardado)> + '_ {
         self.otros
@@ -507,6 +533,64 @@ mod tests {
     fn activar_un_perfil_que_no_existe_falla() {
         let mut ajustes = Ajustes::default();
         assert_eq!(ajustes.activar_perfil("Cine"), Err(ErrorDePerfil::NoExiste));
+    }
+
+    #[test]
+    fn renombrar_un_perfil_conserva_sus_ajustes() {
+        let mut ajustes = Ajustes::default();
+        ajustes.elegir(Setting::Sidetone(2));
+        ajustes.crear_perfil("Películas").unwrap();
+        ajustes.crear_perfil("Juegos").unwrap();
+        assert_eq!(
+            ajustes.renombrar_perfil("Películas", " Cine "),
+            Ok("Cine".into())
+        );
+        assert_eq!(de_perfil(&ajustes, "Cine"), [Setting::Sidetone(2)]);
+        assert!(ajustes.ajustes_de_perfil("Películas").is_none());
+        assert_eq!(
+            ajustes.renombrar_perfil("Juegos", "Partidas"),
+            Ok("Partidas".into())
+        );
+        assert_eq!(ajustes.perfil_activo(), Some("Partidas"));
+    }
+
+    #[test]
+    fn renombrar_a_un_nombre_que_ya_existe_falla() {
+        let mut ajustes = Ajustes::default();
+        ajustes.crear_perfil("Cine").unwrap();
+        ajustes.crear_perfil("Juegos").unwrap();
+        assert_eq!(
+            ajustes.renombrar_perfil("Cine", "Juegos"),
+            Err(ErrorDePerfil::Repetido)
+        );
+        assert_eq!(
+            ajustes.renombrar_perfil("Radio", "Música"),
+            Err(ErrorDePerfil::NoExiste)
+        );
+    }
+
+    #[test]
+    fn se_borra_un_perfil_que_no_esta_activo() {
+        let mut ajustes = Ajustes::default();
+        ajustes.crear_perfil("Cine").unwrap();
+        ajustes.crear_perfil("Juegos").unwrap();
+        assert_eq!(ajustes.borrar_perfil("Cine"), Ok(()));
+        assert_eq!(ajustes.nombres_de_perfiles(), ["Juegos"]);
+    }
+
+    #[test]
+    fn no_se_puede_borrar_el_perfil_activo() {
+        let mut ajustes = Ajustes::default();
+        ajustes.crear_perfil("Juegos").unwrap();
+        assert_eq!(
+            ajustes.borrar_perfil("Juegos"),
+            Err(ErrorDePerfil::EsElActivo)
+        );
+        assert_eq!(ajustes.nombres_de_perfiles(), ["Juegos"]);
+        assert_eq!(
+            ErrorDePerfil::EsElActivo.to_string(),
+            "Es el perfil activo: antes de borrarlo, activa otro."
+        );
     }
 
     #[test]

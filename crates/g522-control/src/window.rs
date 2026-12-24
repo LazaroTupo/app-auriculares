@@ -569,8 +569,83 @@ impl Ventana {
                 }
             });
             grupo.get_or_insert(opcion.clone());
-            c.lista_perfiles.append(&opcion);
+            let fila = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+            opcion.set_hexpand(true);
+            fila.append(&opcion);
+            // El activo no se puede borrar (RULE-12): solo los demás llevan la ×.
+            if Some(nombre.as_str()) != activo {
+                let borrar = gtk::Button::from_icon_name("window-close-symbolic");
+                borrar.add_css_class("flat");
+                let texto = format!("Borrar «{nombre}»");
+                borrar.set_tooltip_text(Some(&texto));
+                borrar.update_property(&[gtk::accessible::Property::Label(&texto)]);
+                let debil = self.yo.clone();
+                borrar.connect_clicked(move |_| {
+                    if let Some(v) = debil.upgrade() {
+                        if let Some(c) = v.controles.borrow().as_ref() {
+                            c.menu_perfil.popdown();
+                        }
+                        v.confirmar_borrado_de_perfil(nombre.clone());
+                    }
+                });
+                fila.append(&borrar);
+            }
+            c.lista_perfiles.append(&fila);
         }
+    }
+
+    /// Pide confirmación y borra un perfil que no es el activo (FR-28).
+    fn confirmar_borrado_de_perfil(&self, nombre: String) {
+        let Some(padre) = self.ventana_gtk() else {
+            return;
+        };
+        let alerta = gtk::AlertDialog::builder()
+            .modal(true)
+            .message(format!("¿Borrar el perfil «{nombre}»?"))
+            .detail("Sus ajustes se pierden. El perfil activo no cambia.")
+            .buttons(["Cancelar", "Borrar"])
+            .cancel_button(0)
+            .default_button(0)
+            .build();
+        let debil = self.yo.clone();
+        alerta.choose(Some(&padre), gio::Cancellable::NONE, move |respuesta| {
+            if respuesta == Ok(1)
+                && let Some(v) = debil.upgrade()
+            {
+                v.enviar(Orden::BorrarPerfil(nombre));
+            }
+        });
+    }
+
+    /// Pide el nombre nuevo del perfil activo (FR-27).
+    fn renombrar_perfil(self: &Rc<Self>) {
+        let actual = self.ajustes.borrow().perfil_activo().map(str::to_owned);
+        let (Some(padre), Some(actual)) = (self.ventana_gtk(), actual) else {
+            return;
+        };
+        let (validar, aceptar) = (Rc::downgrade(self), Rc::downgrade(self));
+        let (de, para_validar) = (actual.clone(), actual.clone());
+        pedir_nombre(
+            &padre,
+            "Renombrar perfil",
+            &format!("Nuevo nombre para el perfil «{actual}»."),
+            &actual,
+            "Renombrar",
+            move |nombre| {
+                let Some(v) = validar.upgrade() else {
+                    return Err("La ventana ya no existe.".into());
+                };
+                let ajustes = v.ajustes.borrow();
+                ajustes
+                    .validar_nombre_de_perfil(nombre, Some(&para_validar))
+                    .map_err(|e| e.to_string())
+            },
+            move |a| {
+                if let Some(v) = aceptar.upgrade() {
+                    v.enviar(Orden::RenombrarPerfil { de: de.clone(), a });
+                }
+            },
+        );
     }
 
     fn guardar_perfil(self: &Rc<Self>) {
@@ -612,19 +687,27 @@ impl Ventana {
         caja.append(&lista);
         caja.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
         let popover = gtk::Popover::new();
-        let guardar = gtk::Button::with_label("Guardar como perfil nuevo…");
-        guardar.add_css_class("flat");
-        if let Some(l) = guardar.child().and_downcast::<gtk::Label>() {
-            l.set_xalign(0.0);
-        }
-        let (debil, p) = (Rc::downgrade(self), popover.clone());
-        guardar.connect_clicked(move |_| {
-            p.popdown();
-            if let Some(v) = debil.upgrade() {
-                v.guardar_perfil();
+        for (texto, accion) in [
+            (
+                "Guardar como perfil nuevo…",
+                Ventana::guardar_perfil as fn(&Rc<Ventana>),
+            ),
+            ("Renombrar perfil…", Ventana::renombrar_perfil),
+        ] {
+            let boton = gtk::Button::with_label(texto);
+            boton.add_css_class("flat");
+            if let Some(l) = boton.child().and_downcast::<gtk::Label>() {
+                l.set_xalign(0.0);
             }
-        });
-        caja.append(&guardar);
+            let (debil, p) = (Rc::downgrade(self), popover.clone());
+            boton.connect_clicked(move |_| {
+                p.popdown();
+                if let Some(v) = debil.upgrade() {
+                    accion(&v);
+                }
+            });
+            caja.append(&boton);
+        }
         popover.set_child(Some(&caja));
         let menu = gtk::MenuButton::new();
         menu.set_label("Sin perfil");
