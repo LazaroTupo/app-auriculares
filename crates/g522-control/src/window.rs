@@ -145,6 +145,49 @@ fn etiqueta_de_estado() -> gtk::Label {
     etiqueta
 }
 
+/// Una escala horizontal de niveles enteros de 0 a `maximo`, con una marca por nivel y el número
+/// del nivel a la derecha.
+fn escala_de_niveles(maximo: u8) -> gtk::Scale {
+    let escala = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, f64::from(maximo), 1.0);
+    escala.set_increments(1.0, 1.0);
+    escala.set_round_digits(0);
+    escala.set_digits(0);
+    escala.set_draw_value(true);
+    escala.set_value_pos(gtk::PositionType::Right);
+    escala.set_width_request(200);
+    for nivel in 0..=maximo {
+        escala.add_mark(f64::from(nivel), gtk::PositionType::Bottom, None);
+    }
+    escala
+}
+
+/// Una fila de ajuste: la etiqueta con atajo, el control y su estado. La etiqueta da nombre
+/// accesible al control (NFR-16).
+fn fila_de_ajuste(
+    texto: &str,
+    control: &impl IsA<gtk::Widget>,
+    foco: &impl IsA<gtk::Widget>,
+    estado: &gtk::Label,
+) -> gtk::Box {
+    let fila = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    let etiqueta = gtk::Label::with_mnemonic(texto);
+    etiqueta.set_xalign(0.0);
+    etiqueta.set_hexpand(true);
+    etiqueta.set_mnemonic_widget(Some(foco));
+    fila.append(&etiqueta);
+    fila.append(control);
+    fila.append(estado);
+    fila
+}
+
+/// El título en negrita de una sección.
+fn titulo_de_seccion(texto: &str) -> gtk::Label {
+    let titulo = gtk::Label::new(None);
+    titulo.set_markup(&format!("<b>{texto}</b>"));
+    titulo.set_xalign(0.0);
+    titulo
+}
+
 /// Los controles de la ventana, que existen desde que se abre por primera vez.
 struct Controles {
     ventana: gtk::ApplicationWindow,
@@ -161,6 +204,17 @@ struct Controles {
     sidetone: gtk::Scale,
     estado_sidetone: gtk::Label,
     arrastre_sidetone: Deslizador,
+    led: gtk::Scale,
+    estado_led: gtk::Label,
+    arrastre_led: Deslizador,
+    apagado: gtk::SpinButton,
+    estado_apagado: gtk::Label,
+    /// El apagado automático se envía tras una pausa, no con cada pulsación.
+    espera_apagado: Deslizador,
+    luces: gtk::Switch,
+    estado_luces: gtk::Label,
+    voz: gtk::Switch,
+    estado_voz: gtk::Label,
 }
 
 /// La ventana y lo último que se sabe de los ajustes, para pintarla al abrirla.
@@ -232,6 +286,28 @@ impl Ventana {
             };
             c.sidetone.set_value(f64::from(nivel));
         }
+        if !c.arrastre_led.ocupado() {
+            let brillo = match ajustes.valor(Clave::LedMicrofono) {
+                Some(Setting::MicLedBrightness(brillo)) => brillo,
+                _ => 0,
+            };
+            c.led.set_value(f64::from(brillo));
+        }
+        if !c.espera_apagado.ocupado() {
+            let minutos = match ajustes.valor(Clave::ApagadoAutomatico) {
+                Some(Setting::InactiveTime(minutos)) => minutos,
+                _ => 0,
+            };
+            c.apagado.set_value(f64::from(minutos));
+        }
+        c.luces.set_active(matches!(
+            ajustes.valor(Clave::Luces),
+            Some(Setting::Lights(true))
+        ));
+        c.voz.set_active(matches!(
+            ajustes.valor(Clave::AvisosDeVoz),
+            Some(Setting::VoicePrompts(true))
+        ));
         c.pintando.set(false);
 
         let propia = elegida
@@ -243,6 +319,14 @@ impl Ventana {
             .set_text(ajustes.estado(Clave::Ecualizador).texto());
         c.estado_sidetone
             .set_text(ajustes.estado(Clave::Sidetone).texto());
+        for (etiqueta, clave) in [
+            (&c.estado_led, Clave::LedMicrofono),
+            (&c.estado_apagado, Clave::ApagadoAutomatico),
+            (&c.estado_luces, Clave::Luces),
+            (&c.estado_voz, Clave::AvisosDeVoz),
+        ] {
+            etiqueta.set_text(ajustes.estado(clave).texto());
+        }
     }
 
     /// El usuario eligió una fila del desplegable.
@@ -306,6 +390,56 @@ impl Ventana {
         }
         c.estado_sidetone.set_text("Aplicando…");
         self.enviar(Orden::Aplicar(Setting::Sidetone(nivel)));
+    }
+
+    /// Envía un ajuste si no es ya el aplicado, y muestra "Aplicando…" en su estado.
+    fn enviar_si_cambia(&self, ajuste: Setting, estado: &gtk::Label) {
+        {
+            let ajustes = self.ajustes.borrow();
+            if ajustes.valor(ajuste.clave()) == Some(ajuste)
+                && ajustes.estado(ajuste.clave()) == Estado::Aplicado
+            {
+                return;
+            }
+        }
+        estado.set_text("Aplicando…");
+        self.enviar(Orden::Aplicar(ajuste));
+    }
+
+    /// Envía el brillo del LED de silencio (FR-23).
+    fn enviar_led(&self) {
+        let controles = self.controles.borrow();
+        let Some(c) = controles.as_ref() else {
+            return;
+        };
+        let brillo = c.led.value().round().clamp(0.0, 3.0) as u8;
+        self.enviar_si_cambia(Setting::MicLedBrightness(brillo), &c.estado_led);
+    }
+
+    /// Envía el apagado automático (FR-20).
+    fn enviar_apagado(&self) {
+        let controles = self.controles.borrow();
+        let Some(c) = controles.as_ref() else {
+            return;
+        };
+        let minutos = c.apagado.value_as_int().clamp(0, 90) as u8;
+        self.enviar_si_cambia(Setting::InactiveTime(minutos), &c.estado_apagado);
+    }
+
+    /// Un interruptor cambió: se envía enseguida.
+    fn al_cambiar_interruptor(&self, ajuste: Setting) {
+        let controles = self.controles.borrow();
+        let Some(c) = controles.as_ref() else {
+            return;
+        };
+        if c.pintando.get() {
+            return;
+        }
+        let estado = match ajuste {
+            Setting::Lights(_) => &c.estado_luces,
+            _ => &c.estado_voz,
+        };
+        self.enviar_si_cambia(ajuste, estado);
     }
 
     /// Tras un cambio con el teclado o la rueda, envía el valor cuando se deja de tocar.
@@ -526,6 +660,80 @@ impl Ventana {
         fila_sidetone.append(&estado_sidetone);
         caja.append(&fila_sidetone);
 
+        // El brillo del LED de silencio, de 0 a 3 (FR-23).
+        let led = escala_de_niveles(3);
+        self.vigilar(&led, |c| &c.arrastre_led, |_, _| {}, Ventana::enviar_led);
+        let estado_led = etiqueta_de_estado();
+        caja.append(&fila_de_ajuste(
+            "_Brillo del LED de silencio",
+            &led,
+            &led,
+            &estado_led,
+        ));
+
+        // Energía, luces y voz.
+        caja.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        caja.append(&titulo_de_seccion("Energía, luces y voz"));
+
+        // Apagado automático de 0 a 90 minutos, 0 = nunca (FR-20). Se envía tras una pausa.
+        let apagado = gtk::SpinButton::with_range(0.0, 90.0, 5.0);
+        apagado.set_digits(0);
+        apagado.set_width_chars(4);
+        let control_apagado = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        control_apagado.append(&apagado);
+        control_apagado.append(&gtk::Label::new(Some("min (0 = nunca)")));
+        let estado_apagado = etiqueta_de_estado();
+        caja.append(&fila_de_ajuste(
+            "_Apagado automático",
+            &control_apagado,
+            &apagado,
+            &estado_apagado,
+        ));
+        let debil = Rc::downgrade(self);
+        apagado.connect_value_changed(move |_| {
+            let Some(v) = debil.upgrade() else {
+                return;
+            };
+            let pintando = v
+                .controles
+                .borrow()
+                .as_ref()
+                .is_none_or(|c| c.pintando.get());
+            if !pintando {
+                v.programar_envio(|c| &c.espera_apagado, Ventana::enviar_apagado);
+            }
+        });
+
+        // Luces (FR-21), con el aviso de que vuelven con el aspecto de G HUB (RULE-07).
+        let luces = gtk::Switch::new();
+        luces.set_valign(gtk::Align::Center);
+        let estado_luces = etiqueta_de_estado();
+        caja.append(&fila_de_ajuste("_Luces", &luces, &luces, &estado_luces));
+        let nota_luces = gtk::Label::new(Some(
+            "Al encenderlas vuelve el aspecto por defecto de G HUB.",
+        ));
+        nota_luces.add_css_class("dim-label");
+        nota_luces.set_xalign(0.0);
+        caja.append(&nota_luces);
+
+        // Avisos de voz (FR-22).
+        let voz = gtk::Switch::new();
+        voz.set_valign(gtk::Align::Center);
+        let estado_voz = etiqueta_de_estado();
+        caja.append(&fila_de_ajuste("Avisos de _voz", &voz, &voz, &estado_voz));
+
+        for (interruptor, ajuste) in [
+            (&luces, Setting::Lights as fn(bool) -> Setting),
+            (&voz, Setting::VoicePrompts),
+        ] {
+            let debil = Rc::downgrade(self);
+            interruptor.connect_active_notify(move |interruptor| {
+                if let Some(v) = debil.upgrade() {
+                    v.al_cambiar_interruptor(ajuste(interruptor.is_active()));
+                }
+            });
+        }
+
         let debil = Rc::downgrade(self);
         eq.connect_selected_notify(move |desplegable| {
             if let Some(v) = debil.upgrade() {
@@ -553,6 +761,16 @@ impl Ventana {
             sidetone,
             estado_sidetone,
             arrastre_sidetone: Deslizador::default(),
+            led,
+            estado_led,
+            arrastre_led: Deslizador::default(),
+            apagado,
+            estado_apagado,
+            espera_apagado: Deslizador::default(),
+            luces,
+            estado_luces,
+            voz,
+            estado_voz,
         }
     }
 

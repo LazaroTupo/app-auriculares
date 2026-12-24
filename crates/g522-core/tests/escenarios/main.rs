@@ -25,7 +25,7 @@ use falso::FakeRunner;
 
 /// Historias construidas: sus escenarios tienen que pasar. US-04 se comprueba a mano.
 const CONSTRUIDAS: &[&str] = &[
-    "US-01", "US-02", "US-03", "US-05", "US-06", "US-07", "US-08", "US-09", "US-10",
+    "US-01", "US-02", "US-03", "US-05", "US-06", "US-07", "US-08", "US-09", "US-10", "US-11",
 ];
 
 #[derive(Debug, Default, cucumber::World)]
@@ -41,6 +41,8 @@ pub struct Mundo {
     pub avisos: Vec<Aviso>,
     /// El último ajuste elegido en la ventana.
     pub elegido: Option<Setting>,
+    /// Todos los ajustes elegidos, en orden.
+    pub elegidos: Vec<Setting>,
     /// La curva tal como queda tras mover una banda, sin enviarla.
     pub curva_editada: Option<Curva>,
     /// La última curva propia nombrada en un paso.
@@ -68,6 +70,7 @@ impl Mundo {
     /// Elegir un ajuste en la ventana: el coordinador lo envía a headsetcontrol.
     pub fn aplicar(&mut self, ajuste: Setting) {
         self.elegido = Some(ajuste);
+        self.elegidos.push(ajuste);
         self.coordinador().aplicar(ajuste);
     }
 

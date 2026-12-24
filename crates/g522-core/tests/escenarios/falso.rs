@@ -26,6 +26,11 @@ impl FakeRunner {
         }));
     }
 
+    /// No queda ninguna respuesta preparada.
+    pub fn sin_respuestas(&self) -> bool {
+        self.0.lock().unwrap().respuestas.is_empty()
+    }
+
     pub fn llamadas(&self) -> Vec<Vec<String>> {
         self.0.lock().unwrap().llamadas.clone()
     }

@@ -23,15 +23,31 @@ fn elijo_el_preset(m: &mut Mundo, nombre: String) {
     m.aplicar(Setting::EqualizerPreset(preset));
 }
 
+/// Las opciones de headsetcontrol que tiene que recibir cada ajuste, escritas aquí a mano para
+/// no comprobar `Setting::args` consigo mismo.
+fn opciones_esperadas(ajuste: Setting) -> Vec<String> {
+    let (opcion, valor) = match ajuste {
+        Setting::EqualizerPreset(n) => ("-p", n.to_string()),
+        // El auricular guarda 10 pasos; headsetcontrol los recibe en la escala 0–128.
+        Setting::Sidetone(n) => ("-s", (f32::from(n) * 128.0 / 9.0).round().to_string()),
+        Setting::InactiveTime(minutos) => ("-i", minutos.to_string()),
+        Setting::Lights(on) => ("-l", u8::from(on).to_string()),
+        Setting::VoicePrompts(on) => ("-v", u8::from(on).to_string()),
+        Setting::MicLedBrightness(n) => ("--microphone-mute-led-brightness", n.to_string()),
+        Setting::EqualizerCurve(_) => unreachable!("las curvas se comprueban banda a banda"),
+    };
+    vec![opcion.to_string(), valor]
+}
+
 #[then(regex = r"^headsetcontrol recibe el (?:preset|sidetone) correspondiente$")]
 fn recibe_lo_elegido(m: &mut Mundo) {
     let elegido = m.elegido.expect("antes hay que elegir algo");
+    let esperadas = opciones_esperadas(elegido);
     let llamadas = m.falso.llamadas();
     let ultima = llamadas.last().expect("headsetcontrol no recibió nada");
     assert!(
-        ultima.windows(2).any(|w| w == elegido.args()),
-        "esperaba {:?} en {ultima:?}",
-        elegido.args()
+        ultima.windows(2).any(|w| w == esperadas),
+        "esperaba {esperadas:?} en {ultima:?}"
     );
 }
 
@@ -206,4 +222,108 @@ fn sidetone_leido(m: &mut Mundo, nivel: u8) {
         Some(Setting::Sidetone(nivel))
     );
     assert_eq!(ajustes.estado(Clave::Sidetone), Estado::Aplicado);
+}
+
+// US-11 · Apagado automático, luces, avisos de voz y LED
+
+/// La respuesta de los G522 a una llamada que aplica estas capacidades: la respuesta real a un
+/// preset, con sus `actions` cambiadas.
+fn respuesta_con_exito(capacidades: &[&str]) -> String {
+    let mut json: serde_json::Value =
+        serde_json::from_str(&muestra("g522-preset-aplicar")).expect("la muestra es JSON");
+    json["actions"] = capacidades
+        .iter()
+        .map(|c| {
+            serde_json::json!({
+                "capability": c,
+                "device": "Logitech G522 LIGHTSPEED",
+                "status": "success",
+            })
+        })
+        .collect();
+    json.to_string()
+}
+
+/// Elige un ajuste en la ventana. Si ningún paso anterior preparó otra respuesta, los G522
+/// conectados lo aceptan.
+fn elegir(m: &mut Mundo, ajuste: Setting) {
+    if m.falso.sin_respuestas() {
+        m.falso
+            .responder_json(&respuesta_con_exito(&[ajuste.capability()]), true);
+    }
+    m.aplicar(ajuste);
+}
+
+/// Si alguna de las últimas `n` llamadas a headsetcontrol llevó estas opciones.
+fn recibio(m: &Mundo, opciones: &[String], n: usize) -> bool {
+    let llamadas = m.falso.llamadas();
+    llamadas
+        .iter()
+        .rev()
+        .take(n)
+        .any(|l| l.windows(opciones.len()).any(|w| w == opciones))
+}
+
+#[when(regex = r"^fijo el apagado automático en (\d+) minutos$")]
+fn fijo_el_apagado(m: &mut Mundo, minutos: u8) {
+    elegir(m, Setting::InactiveTime(minutos));
+}
+
+#[then(regex = r"^headsetcontrol recibe un tiempo de inactividad de (\d+)$")]
+fn recibe_inactividad(m: &mut Mundo, minutos: String) {
+    assert!(
+        recibio(m, &["-i".into(), minutos], 1),
+        "{:?}",
+        m.falso.llamadas()
+    );
+}
+
+#[then("el ajuste se muestra aplicado")]
+fn ajuste_aplicado(m: &mut Mundo) {
+    let elegido = m.elegido.expect("antes hay que elegir algo");
+    let ajustes = m.coordinador().ajustes();
+    assert_eq!(ajustes.valor(elegido.clave()), Some(elegido));
+    assert_eq!(ajustes.estado(elegido.clave()), Estado::Aplicado);
+}
+
+#[when("apago las luces")]
+fn apago_las_luces(m: &mut Mundo) {
+    elegir(m, Setting::Lights(false));
+}
+
+#[then("headsetcontrol recibe la orden de luces apagadas")]
+fn recibe_luces_apagadas(m: &mut Mundo) {
+    assert!(
+        recibio(m, &["-l".into(), "0".into()], 1),
+        "{:?}",
+        m.falso.llamadas()
+    );
+}
+
+#[when(regex = r"^desactivo los avisos de voz y pongo el LED del micrófono en (\d)$")]
+fn voz_y_led(m: &mut Mundo, brillo: u8) {
+    elegir(m, Setting::VoicePrompts(false));
+    elegir(m, Setting::MicLedBrightness(brillo));
+}
+
+#[then("headsetcontrol recibe los dos ajustes")]
+fn recibe_los_dos(m: &mut Mundo) {
+    let ultimos: Vec<Setting> = m.elegidos.iter().rev().take(2).copied().collect();
+    for ajuste in ultimos {
+        assert!(
+            recibio(m, &opciones_esperadas(ajuste), 2),
+            "{ajuste:?} en {:?}",
+            m.falso.llamadas()
+        );
+    }
+}
+
+#[then("los dos se muestran aplicados")]
+fn los_dos_aplicados(m: &mut Mundo) {
+    let ultimos: Vec<Setting> = m.elegidos.iter().rev().take(2).copied().collect();
+    let ajustes = m.coordinador().ajustes();
+    for ajuste in ultimos {
+        assert_eq!(ajustes.valor(ajuste.clave()), Some(ajuste));
+        assert_eq!(ajustes.estado(ajuste.clave()), Estado::Aplicado);
+    }
 }
