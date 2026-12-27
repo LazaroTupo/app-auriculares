@@ -27,7 +27,8 @@ Si programara a mano, habría que multiplicar por 1,8 aproximadamente.
 | BR-07 · Compatibilidad con headsetcontrol | 3 h | | Módulo único de llamadas con `-d 046d:0b18`, comprobación de `api_version` y aviso |
 | Paquete `.deb` | 6 h | | cargo-deb con dependencias, entrada de menú, autostart e icono, y prueba en un Mint 22.3 limpio (máquina virtual) |
 | Pruebas, integración y publicación (fases 5 y 6) | 6 h | | Pruebas automáticas (`cargo test`) contra el dispositivo simulado (`--test-device`), pasada manual con los auriculares, CHANGELOG |
-| **Total** | **78 h** | | Con un 20 % de margen: 94 h |
+| Toda la versión 1.0.0, sin repartir por partes | — | 20 h | Horas reales del dueño, unas 20 h en total, anotadas al terminar |
+| **Total** | **78 h** | **20 h** | Con un 20 % de margen: 94 h |
 
 Lo que ya está comprobado en este equipo, el 2026-12-22:
 
