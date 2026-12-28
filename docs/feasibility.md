@@ -1,4 +1,4 @@
-<!-- status: approved 2026-12-22 · seal 1acc9b2d68fb -->
+<!-- status: approved 2026-12-27 · seal 81e2a0dfe146 -->
 # Feasibility · app-auriculares
 
 Your internal study to decide whether to go ahead. It is not shown to the client: what the client signs is the proposal, which takes the effort and the timeline from here. It is done with the approved BRD, so the estimate is rough; the analysis refines it.
